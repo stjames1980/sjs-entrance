@@ -2010,6 +2010,8 @@ function vHostel(){
   </div>
   <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Print &amp; share</h3>${lock?'':'<span class="muted" style="font-size:13px">Until published, printouts say PROVISIONAL.</span>'}</div>
     <div class="row" style="margin-top:10px"><button class="btn pri" data-a="hnotice">Notice board PDF</button><button class="btn" data-a="hfile">File copy PDF</button><button class="btn" data-a="hforms">Interview forms PDF</button><button class="btn" data-a="hblank">Blank interview forms</button><button class="btn" data-a="hxls">Excel</button><button class="btn" data-a="hwa">WhatsApp text</button></div></div>
+  ${ed?`<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><h3 style="margin:0 0 4px">Excel: hostel list &amp; interview marks</h3><p class="muted" style="margin:0;font-size:13px">Download the template, write <b>Yes</b> for hostel and type marks in Excel, then upload it. Children are matched by <b>Roll No.</b> — you see a preview first.</p></div>
+    <div class="row"><button class="btn" data-a="htpl">⬇ Hostel Excel template</button>${lock?'':'<label class="btn pri">⬆ Upload hostel Excel<input type="file" id="hUp" accept=".xlsx,.csv" hidden></label>'}</div></div></div>`:''}
   ${lock?'<div class="banner"><span>The hostel result is <b>published</b>, so marks and decisions are locked. Unpublish to make changes.</span></div>':''}
   <div class="row">${tabs.map(t=>`<button class="btn ${tab===t[0]?'pri':''}" data-ex="h_${t[0]}">${t[1]}</button>`).join('')}</div>
   ${body}`;
@@ -2018,7 +2020,7 @@ function hClsSel(H,all){const cnt={};H.list.forEach(x=>cnt[x.k.cls]=(cnt[x.k.cls
   return `<label style="max-width:260px">Class<select data-hcls>${all?`<option value="">All classes (${H.list.length})</option>`:''}${S.classes.map(c=>`<option value="${c.code}"${c.code===v?' selected':''}>${esc(c.name)}${cnt[c.code]?' ('+cnt[c.code]+')':''}</option>`).join('')}</select></label>`;}
 function hostelMarks(H,ed){
   const cfg=H.cfg,cls=ui.hcls||'',L=H.list.filter(x=>!cls||x.k.cls===cls);
-  if(!H.list.length)return `<div class="card"><h3>No hostel applicants yet</h3><p class="muted">Tick <b>Applied for hostel</b> for each candidate in <b>Hostel applicants</b>, or in the candidate's form. When uploading Excel, a column named <b>Hostel</b> with Yes / No is read too.</p><button class="btn pri" data-ex="h_apps">Mark hostel applicants</button></div>`;
+  if(!H.list.length)return `<div class="card"><h3>No hostel applicants yet</h3><p class="muted">Tick <b>Applied for hostel</b> for each candidate in <b>Hostel applicants</b>, or in the candidate's form. Or use <b>⬇ Hostel Excel template</b> above: write Yes for hostel children and upload it back.</p><button class="btn pri" data-ex="h_apps">Mark hostel applicants</button></div>`;
   return `<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-end">${hClsSel(H,true)}<p class="muted" style="margin:0;font-size:13px">Type marks — saved at once. Decision <b>Auto</b> follows the rules; choose <b>Select</b> or <b>Not select</b> to decide yourself.</p></div></div>
   ${HOSTEL_GROUPS.map(G=>{const X=L.filter(x=>x.g===G[0]);if(!X.length)return '';const crit=cfg.groups[G[0]],max=crit.reduce((a,c)=>a+c.m,0),D=ed?'':' disabled';
     return `<div class="card"><h3 style="margin-bottom:4px">${esc(G[1])} <span class="muted" style="font-weight:500;font-size:14px">· ${X.length} candidate(s) · out of ${max}</span></h3>
@@ -2105,6 +2107,80 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset)return;
     if(t.dataset.hab!==undefined)route();else hostelRefresh();}
 });
 document.addEventListener('click',e=>{const t=e.target.closest('[data-ex^="h_"]');if(!t)return;e.stopImmediatePropagation();ui.htab=t.dataset.ex.slice(2);route();},true);
+/* ---------- HOSTEL EXCEL: template download + upload (by Roll No.) ---------- */
+const colL=n=>{let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26);}return s;};
+function hostelTemplate(){
+  const cfg=hostelCfg(S),sheets=[];
+  HOSTEL_GROUPS.forEach(G=>{const crit=cfg.groups[G[0]];const L=R.all.filter(r=>hGroupOf(r.k.cls)===G[0]).sort((a,b)=>(R.order.indexOf(a.k.cls)-R.order.indexOf(b.k.cls))||String(a.k.roll).localeCompare(String(b.k.roll),undefined,{numeric:true}));
+    if(!L.length)return;
+    const header=['Roll No. *','Name','Class','Gender','Hostel (Yes / No)'].concat(crit.map((c,i)=>`C${i+1} ${c.n} (out of ${c.m})`)).concat(['Absent (Yes)','Decision (Auto / Select / Not select)','Note']);
+    const nC=crit.length,hCol=4,aCol=5+nC,dCol=6+nC;
+    const rows=L.map(r=>{const k=r.k,hm=k.hm||[];return [{v:k.roll,s:7},k.name,{v:r.cls.name,s:4},{v:k.gender||'',s:4},{v:k.hostel?'Yes':'No',s:4}].concat(crit.map((c,i)=>({v:hm[i]==null||hm[i]===''?'':+hm[i],s:4}))).concat([{v:k.hab?'Yes':'',s:4},{v:k.hdec==='SEL'?'Select':k.hdec==='NS'?'Not select':'Auto',s:4},k.hnote||'']);});
+    const last=4+rows.length+200;
+    sheets.push({name:G[1].replace(/[^A-Za-z0-9 -]/g,'').slice(0,30),
+      title:[S.school.name+' - Hostel Interview '+S.test.session+' - '+G[1],'Write Yes in "Hostel" for children who want hostel. Type interview marks (leave blank if not done yet). Do not change Roll No. Then upload this file in Hostel Interview.'],
+      header,widths:[11,26,11,9,11].concat(crit.map(()=>13)).concat([10,16,22]),rows,
+      validations:[{ref:colL(hCol)+'5:'+colL(hCol)+last,list:['Yes','No']},{ref:colL(aCol)+'5:'+colL(aCol)+last,list:['Yes','No']},{ref:colL(dCol)+'5:'+colL(dCol)+last,list:['Auto','Select','Not select']}],footer:S.school.name});});
+  const help={name:'How to use',title:[S.school.name+' - Hostel Excel - how to use','One sheet per class group. Each group has its own interview points (C1, C2 ...).'],header:['Step','What to do'],widths:[8,110],rows:[
+    [{v:1,s:6},'Hostel: choose Yes for every child who wants hostel admission (No for others).'],
+    [{v:2,s:6},'Interview marks: type the marks for each point (C1, C2 ...). The maximum is written in the heading. Leave blank if the interview is not done yet.'],
+    [{v:3,s:6},'Absent: choose Yes if the child did not come for the interview.'],
+    [{v:4,s:6},'Decision: Auto follows the rules (qualifying %, seats, entrance result). Select / Not select = decided by the panel.'],
+    [{v:5,s:6},'Do not change the Roll No. column. You can delete rows of children who are not needed.'],
+    [{v:6,s:6},'Save the file, then in SJS Entrance: Hostel Interview > Upload hostel Excel. You will see a preview before anything changes.']],footer:S.school.name};
+  if(!sheets.length){toast('No candidates yet');return;}
+  xlsOut(sheets.concat([help]),'Hostel_Interview_Template_'+String(S.test.session).replace(/[^0-9A-Za-z-]/g,'')+'.xlsx');
+}
+let HIMP=null;
+async function hostelUpload(file){
+  try{const buf=await file.arrayBuffer(),isCsv=/\.(csv|txt|tsv)$/i.test(file.name);
+    const sheets=isCsv?readCsv(new TextDecoder().decode(buf)):await readXlsx(buf);
+    const byRoll=new Map(S.cands.map(k=>[String(k.roll).trim().toUpperCase(),k]));const cfg=hostelCfg(S);
+    const recs=[],bad=[];let found=0;
+    sheets.forEach(sh=>{let hr=-1,m=null;
+      for(let r=0;r<Math.min(15,sh.rows.length);r++){const row=sh.rows[r]||[];const ri=row.findIndex(x=>{const t=clean(x);return t.length<=20&&/^roll/i.test(t);});if(ri<0)continue;
+        const mm={roll:ri,crit:{}};row.forEach((h,i)=>{const t=clean(h).toLowerCase();if(i===ri||!t)return;
+          const c=t.match(/^c\s*(\d)\b/);if(c){mm.crit[+c[1]-1]=i;return;}
+          if(mm.hostel==null&&/hostel/.test(t))mm.hostel=i;else if(mm.absent==null&&/absent/.test(t))mm.absent=i;else if(mm.dec==null&&/decision/.test(t))mm.dec=i;else if(mm.note==null&&/note|remark/.test(t))mm.note=i;});
+        if(mm.hostel==null&&!Object.keys(mm.crit).length)continue;m=mm;hr=r;break;}
+      if(hr<0||(m.hostel==null&&!Object.keys(m.crit).length))return;found++;
+      sh.rows.slice(hr+1).forEach((row,i)=>{const line=hr+i+2,roll=clean(row[m.roll]);if(!roll)return;
+        const k=byRoll.get(roll.toUpperCase());if(!k){bad.push({sheet:sh.name,line,roll,prob:'Roll No. not found'});return;}
+        const crit=cfg.groups[hGroupOf(k.cls)],ch={k,line,sheet:sh.name},probs=[];
+        if(m.hostel!=null){const v=clean(row[m.hostel]);if(v)ch.hostel=/^(y|yes|true|1)/i.test(v);}
+        const hm=Array.isArray(k.hm)?k.hm.slice():[];let mk=0;
+        Object.keys(m.crit).forEach(ix=>{ix=+ix;const v=clean(row[m.crit[ix]]);if(v==='')return;if(ix>=crit.length){probs.push('C'+(ix+1)+' is not used for '+clsName(k.cls));return;}
+          const n=Number(v);if(isNaN(n)||n<0||n>crit[ix].m){probs.push('C'+(ix+1)+' = '+v+' (0 to '+crit[ix].m+')');return;}if(hm[ix]!==n){hm[ix]=n;mk++;}});
+        for(let j=0;j<hm.length;j++)if(hm[j]===undefined)hm[j]=null;
+        if(mk)ch.hm=hm;
+        if(m.absent!=null){const v=/^(y|yes|ab|absent|1|true)/i.test(clean(row[m.absent]));if(v!==!!k.hab)ch.hab=v;}
+        if(m.dec!=null){const v=clean(row[m.dec]).toLowerCase(),d=/^not|^ns|reject/.test(v)?'NS':/^sel|^yes/.test(v)?'SEL':'';if(d!==(k.hdec||''))ch.hdec=d;}
+        if(m.note!=null){const v=clean(row[m.note]);if(v!==(k.hnote||''))ch.hnote=v;}
+        if((ch.hm||ch.hab||ch.hdec)&&ch.hostel===undefined&&!k.hostel)ch.hostel=true;
+        if(ch.hostel!==undefined&&ch.hostel===!!k.hostel)delete ch.hostel;
+        if(probs.length)bad.push({sheet:sh.name,line,roll,prob:probs.join('; ')});
+        if(['hostel','hm','hab','hdec','hnote'].some(f=>ch[f]!==undefined))recs.push(ch);});});
+    if(!found){const looksForm=sheets.some(sh=>sh.rows.slice(0,15).some(r=>{const m=mapHeaders(r||[]);return m.name!=null&&(r||[]).filter(x=>clean(x)).length>=2;}));
+      if(looksForm){startUpload(file);return;}
+      toast('Could not find a "Roll No." column with Hostel or C1, C2 … columns. Use the Hostel Excel template or the Google Form response file.');return;}
+    HIMP={file:file.name,recs,bad};hostelPreview();
+  }catch(e){toast('Could not read the file: '+(e.message||e));}
+}
+function hostelPreview(){
+  const {recs,bad,file}=HIMP,on=recs.filter(c=>c.hostel===true).length,off=recs.filter(c=>c.hostel===false).length,mk=recs.filter(c=>c.hm).length,oth=recs.filter(c=>c.hab!==undefined||c.hdec!==undefined||c.hnote!==undefined).length;
+  const desc=c=>[c.hostel===true?'<b style="color:var(--green)">Hostel: Yes</b>':c.hostel===false?'<b style="color:var(--red)">Hostel: No</b>':'',c.hm?'Marks: '+c.hm.map(v=>v==null?'–':v).join(', '):'',c.hab!==undefined?(c.hab?'Absent':'Not absent'):'',c.hdec!==undefined?'Decision: '+(c.hdec==='SEL'?'Select':c.hdec==='NS'?'Not select':'Auto'):'',c.hnote!==undefined?'Note: '+esc(c.hnote||'—'):''].filter(Boolean).join(' · ');
+  modal(`<h3>Upload hostel Excel</h3><p class="muted" style="margin-top:4px">${esc(file)} · ${recs.length} child(ren) will change</p>
+   <div class="kpis" style="margin:10px 0"><div class="kpi g"><b>${on}</b><span>Marked hostel: Yes</span></div><div class="kpi"><b>${mk}</b><span>Marks updated</span></div><div class="kpi a"><b>${off+oth}</b><span>Other changes</span></div><div class="kpi r"><b>${bad.length}</b><span>Rows with problems</span></div></div>
+   ${bad.length?`<details style="margin:8px 0" ${recs.length?'':'open'}><summary><b>${bad.length} problem(s)</b> — these values are not used</summary><div class="scroll"><table><tbody>${bad.slice(0,80).map(b=>`<tr><td>${esc(b.sheet)} row ${b.line}</td><td><b>${esc(b.roll)}</b></td><td style="color:var(--red)">${esc(b.prob)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
+   ${recs.length?`<div class="scroll" style="max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:10px"><table><thead><tr><th>Roll No.</th><th>Name</th><th>Class</th><th>Change</th></tr></thead><tbody>${recs.slice(0,250).map(c=>`<tr><td><b>${esc(c.k.roll)}</b></td><td>${esc(c.k.name)}</td><td>${esc(clsName(c.k.cls))}</td><td style="font-size:13px">${desc(c)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Nothing new in this file — everything already matches the app.</p>'}
+   <p class="muted" style="font-size:13px">A restore point is saved first, so you can go back.</p>
+   <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn" data-x="close">Cancel</button><button class="btn pri" id="hImpGo" ${recs.length?'':'disabled'}>Apply ${recs.length} change${recs.length===1?'':'s'}</button></div>`);
+  $('#hImpGo').onclick=async()=>{await snap('Before hostel Excel upload');const ch=[];
+    HIMP.recs.forEach(c=>{const k=c.k;['hostel','hm','hab','hdec','hnote'].forEach(f=>{if(c[f]!==undefined)k[f]=c[f];});ch.push(k);});
+    persist({cands:ch});closeModal();HIMP=null;ui.htab='marks';route();toast(ch.length+' child(ren) updated');};
+}
+Object.assign(hostelActions,{htpl:()=>hostelTemplate()});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='hUp'&&t.files&&t.files[0]){if(!canEdit())toast('View only');else if(hostelCfg(S).pub)toast('Hostel result is published — unpublish to change');else hostelUpload(t.files[0]);t.value='';}});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-ex],[data-rmdel],[data-stdel]');if(!t)return;
   if(t.dataset.ex){ui.ex=t.dataset.ex;route();return;}
   if(!canEdit())return;
@@ -2301,19 +2377,22 @@ function showImport(){
   snap('Before Excel upload');
   const rows=impRows(),ok=rows.filter(r=>!r.prob),dups=ok.filter(r=>r.dup),add=ok.filter(r=>!(IMP.skipDup&&r.dup)),bad=rows.filter(r=>r.prob);
   const per={};add.forEach(r=>per[r.cls]=(per[r.cls]||0)+1);
+  const hUp=dups.filter(r=>r.hostel&&r.dup&&r.dup.id&&!r.dup.hostel&&(IMP.skipDup||true));
   modal(`<h3>Upload candidates</h3><p class="muted" style="margin-top:4px">${esc(IMP.file)} · sheet “${esc(IMP.sheet)}” · ${rows.length} row${rows.length===1?'':'s'} found</p>
    ${IMP.hasCls?'':`<div class="tools"><label>This file has no Class column. Add all to class<select id="impCls">${S.classes.map(c=>`<option value="${c.code}"${c.code===IMP.def?' selected':''}>${esc(c.name)}</option>`).join('')}</select></label></div>`}
    <div class="kpis" style="margin:10px 0"><div class="kpi g"><b>${add.length}</b><span>Will be added</span></div><div class="kpi a"><b>${dups.length}</b><span>Already registered / repeated</span></div><div class="kpi r"><b>${bad.length}</b><span>Need fixing / skipped</span></div></div>
    ${dups.length?`<label class="row" style="margin-bottom:8px;flex-wrap:nowrap;align-items:flex-start;color:var(--ink)"><input type="checkbox" class="chk" id="impSkip" ${IMP.skipDup?'checked':''}> <span>Skip children already registered or repeated in the file (same name and father's name or date of birth)</span></label>`:''}
+   ${hUp.length?`<div class="banner" style="margin:8px 0;background:var(--greenS);color:var(--green)"><span><b>${hUp.length}</b> already-registered child(ren) have <b>Hostel: Yes</b> in this file — they will be ticked as hostel applicants.</span></div>`:''}
    ${Object.keys(per).length?`<p style="margin:6px 0"><b>By class:</b> ${R.order.filter(c=>per[c]).map(c=>esc(clsName(c))+' '+per[c]).join(' · ')}</p>`:''}
    ${bad.length?`<details style="margin:8px 0"><summary><b>${bad.length} row(s) not added</b> — tap to see</summary><div class="scroll"><table><tbody>${bad.slice(0,60).map(r=>`<tr><td>Row ${r.line}</td><td>${esc(r.name||'—')}</td><td style="color:var(--red)">${esc(r.prob)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
-   <div class="scroll" style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px"><table><thead><tr><th>Row</th><th>Class</th><th>Name</th><th>Father</th><th>DOB</th><th>Mobile</th><th></th></tr></thead><tbody>${ok.slice(0,200).map(r=>`<tr style="${IMP.skipDup&&r.dup?'opacity:.5':''}"><td>${r.line}</td><td>${esc(clsName(r.cls))}</td><td><b>${esc(r.name)}</b></td><td>${esc(r.father)}</td><td>${esc(fmtDMY(r.dob))}</td><td>${esc(r.phone)}</td><td>${r.dup?'<span class="pill p-wl">already '+esc(r.dup.roll)+'</span>':''}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">Nothing to add.</td></tr>'}</tbody></table></div>
-   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x="close">Cancel</button><button class="btn pri" id="impGo" ${add.length?'':'disabled'}>Add ${add.length} candidate${add.length===1?'':'s'}</button></div>`);
+   <div class="scroll" style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px"><table><thead><tr><th>Row</th><th>Class</th><th>Name</th><th>Father</th><th>DOB</th><th>Mobile</th><th></th></tr></thead><tbody>${ok.slice(0,200).map(r=>`<tr style="${IMP.skipDup&&r.dup?'opacity:.5':''}"><td>${r.line}</td><td>${esc(clsName(r.cls))}</td><td><b>${esc(r.name)}</b>${r.hostel?' <span class="pill p-sel" style="font-size:10.5px">Hostel</span>':''}</td><td>${esc(r.father)}</td><td>${esc(fmtDMY(r.dob))}</td><td>${esc(r.phone)}</td><td>${r.dup?'<span class="pill p-wl">already '+esc(r.dup.roll)+'</span>':''}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">Nothing to add.</td></tr>'}</tbody></table></div>
+   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x="close">Cancel</button><button class="btn pri" id="impGo" ${add.length||hUp.length?'':'disabled'}>${add.length?'Add '+add.length+' candidate'+(add.length===1?'':'s'):'Update '+hUp.length+' hostel applicant'+(hUp.length===1?'':'s')}</button></div>`);
   const ic=$('#impCls');if(ic)ic.onchange=()=>{IMP.def=ic.value;showImport();};
   const sk=$('#impSkip');if(sk)sk.onchange=()=>{IMP.skipDup=sk.checked;showImport();};
   $('#impGo').onclick=()=>{const added=[];
     add.forEach(r=>{const k={id:uid(),cls:r.cls,roll:nextRoll(S,r.cls),form:r.form,name:r.name,gender:r.gender,dob:r.dob,father:r.father,mother:r.mother,phone:r.phone,address:r.address,category:r.category,prev:r.prev,stream:r.cls==='XI'?r.stream:'',hostel:!!r.hostel,absent:false,marks:[null,null,null,null,null]};S.cands.push(k);added.push(k);});
-    persist({meta:true,cands:added});closeModal();IMP=null;route();toast(added.length+' candidate(s) added with roll numbers');};
+    hUp.forEach(r=>{r.dup.hostel=true;added.push(r.dup);});
+    persist({meta:true,cands:added});closeModal();IMP=null;route();toast((added.length-hUp.length)+' candidate(s) added'+(hUp.length?' · '+hUp.length+' marked for hostel':''));};
 }
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='upFile'&&t.files&&t.files[0]){if(canEdit())startUpload(t.files[0]);t.value='';}});
 
