@@ -344,7 +344,7 @@ function defaultState(){
 function normalize(st){
   var d=defaultState();
   st=st||{};
-  var o={rooms:(st.rooms||[]).filter(function(r){return r&&r.id;}).map(function(r){return {id:String(r.id),name:String(r.name||''),cap:Math.max(0,parseInt(r.cap,10)||0),cols:Math.max(1,Math.min(8,parseInt(r.cols,10)||5)),inv:Math.max(0,parseInt(r.inv,10)||0)};}),staff:(st.staff||[]).filter(function(t){return t&&t.id;}).map(function(t){return {id:String(t.id),name:String(t.name||''),phone:String(t.phone||'')};}),sched:(st.sched&&typeof st.sched==='object')?st.sched:{},duty:(st.duty&&typeof st.duty==='object')?st.duty:{},hostel:(st.hostel&&typeof st.hostel==='object')?st.hostel:{},jobs:(Array.isArray(st.jobs)?st.jobs:[]).filter(function(j){return j&&j.id;}).map(function(j){return {id:String(j.id),name:String(j.name||''),cls:String(j.cls||''),date:String(j.date||''),time:String(j.time||''),place:String(j.place||''),note:String(j.note||''),t:(Array.isArray(j.t)?j.t:[]).map(String),lead:String(j.lead||''),noInv:!!j.noInv,need:Math.max(0,Math.min(50,parseInt(j.need,10)||0)),fix:!!j.fix};}),exam:(st.exam&&typeof st.exam==='object')?st.exam:{},seatFix:(st.seatFix&&typeof st.seatFix==='object')?st.seatFix:null,apply:(st.apply&&typeof st.apply==='object')?st.apply:{},v:1,savedAt:st.savedAt||0,sample:!!st.sample,teachersMarks:!!st.teachersMarks,pub:(st.pub&&typeof st.pub==='object')?st.pub:{},school:Object.assign(d.school,st.school||{}),test:Object.assign(d.test,st.test||{}),classes:[],cands:[],seq:st.seq||{}};
+  var o={rooms:(st.rooms||[]).filter(function(r){return r&&r.id;}).map(function(r){return {id:String(r.id),name:String(r.name||''),cap:Math.max(0,parseInt(r.cap,10)||0),cols:Math.max(1,Math.min(8,parseInt(r.cols,10)||5)),inv:Math.max(0,parseInt(r.inv,10)||0),c1:String(r.c1||''),c2:String(r.c2||'')};}),staff:(st.staff||[]).filter(function(t){return t&&t.id;}).map(function(t){return {id:String(t.id),name:String(t.name||''),phone:String(t.phone||'')};}),sched:(st.sched&&typeof st.sched==='object')?st.sched:{},duty:(st.duty&&typeof st.duty==='object')?st.duty:{},hostel:(st.hostel&&typeof st.hostel==='object')?st.hostel:{},age:(st.age&&typeof st.age==='object')?st.age:{},jobs:(Array.isArray(st.jobs)?st.jobs:[]).filter(function(j){return j&&j.id;}).map(function(j){return {id:String(j.id),name:String(j.name||''),cls:String(j.cls||''),date:String(j.date||''),time:String(j.time||''),place:String(j.place||''),note:String(j.note||''),t:(Array.isArray(j.t)?j.t:[]).map(String),lead:String(j.lead||''),noInv:!!j.noInv,need:Math.max(0,Math.min(50,parseInt(j.need,10)||0)),fix:!!j.fix};}),exam:(st.exam&&typeof st.exam==='object')?st.exam:{},seatFix:(st.seatFix&&typeof st.seatFix==='object')?st.seatFix:null,apply:(st.apply&&typeof st.apply==='object')?st.apply:{},v:1,savedAt:st.savedAt||0,sample:!!st.sample,teachersMarks:!!st.teachersMarks,pub:(st.pub&&typeof st.pub==='object')?st.pub:{},school:Object.assign(d.school,st.school||{}),test:Object.assign(d.test,st.test||{}),classes:[],cands:[],seq:st.seq||{}};
   d.classes.forEach(function(dc){
     var sc=(st.classes||[]).filter(function(x){return x.code===dc.code;})[0]||{};
     var c=Object.assign({},dc,sc);
@@ -372,8 +372,19 @@ function pad3(n){return ('00'+n).slice(-3);}
 var STATUS={SEL:'SELECTED',WL:'WAITING LIST',Q:'QUALIFIED',NS:'NOT SELECTED',NQ:'NOT QUALIFIED',AB:'ABSENT',PEN:'PENDING'};
 var OVR={SEL:'SELECTED',WL:'WAITING LIST',NS:'NOT SELECTED'};
 function isPub(S,code){return !!(S.pub&&S.pub[code]);}
+/* ===== AGE (NEP 2020: Nursery 3+, LKG 4+, UKG 5+, Class I 6+) ===== */
+var AGE_MIN_DEF={NUR:3,LKG:4,UKG:5,I:6};
+function ageCfg(S){
+  var a=S.age||{},y=parseInt(String(S.test.session||'').slice(0,4),10)||new Date().getFullYear(),o={asOn:/^\d{4}-\d{2}-\d{2}$/.test(a.asOn||'')?a.asOn:(y+'-03-31'),rule:a.rule==='block'?'block':'warn',min:{},max:{}};
+  S.classes.forEach(function(cl){var code=cl.code,mn=a.min&&Object.prototype.hasOwnProperty.call(a.min,code)?a.min[code]:AGE_MIN_DEF[code],mx=a.max&&Object.prototype.hasOwnProperty.call(a.max,code)?a.max[code]:null;
+    o.min[code]=mn===''||mn==null||isNaN(+mn)?null:+mn;o.max[code]=mx===''||mx==null||isNaN(+mx)?null:+mx;});
+  return o;
+}
+function ageAt(dob,on){if(!dob||!on)return null;var a=String(dob).split('-').map(Number),b=String(on).split('-').map(Number);if(a.length<3||isNaN(a[0])||isNaN(a[1])||isNaN(a[2]))return null;
+  var y=b[0]-a[0],m=b[1]-a[1],d=b[2]-a[2];if(d<0){m--;d+=new Date(b[0],b[1]-1,0).getDate();}if(m<0){y--;m+=12;}if(y<0)return null;return {y:y,m:m,d:d};}
+function ageTxt(A){return A?A.y+' yr'+(A.y===1?'':'s')+' '+A.m+' m':'';}
 function compute(S){
-  var by={},order=[];
+  var by={},order=[],AG=ageCfg(S);
   S.classes.forEach(function(c){by[c.code]={cls:c,list:[],appeared:[],stats:null};order.push(c.code);});
   S.cands.forEach(function(k){
     var g=by[k.cls];if(!g)return;
@@ -383,6 +394,7 @@ function compute(S){
       var v=k.marks[i];if(v!==null&&v!==undefined){tot+=v;entered++;}
     });
     var r={k:k,cls:g.cls,max:max,tot:tot,entered:entered,active:active,pct:max?tot*100/max:0,rank:null,wl:null,grade:'',status:'',incomplete:false};
+    var mn=AG.min[g.cls.code],mx=AG.max[g.cls.code];r.age=ageAt(k.dob,AG.asOn);r.under=!!(r.age&&mn!=null&&r.age.y<mn);r.overAge=!!(r.age&&mx!=null&&r.age.y>mx);r.ageBad=r.under||r.overAge;r.noDob=!r.age&&(mn!=null||mx!=null);
     if(k.absent)r.status=STATUS.AB;else if(entered===0)r.status=STATUS.PEN;else{r.incomplete=entered<active;g.appeared.push(r);}
     g.list.push(r);
   });
@@ -392,16 +404,18 @@ function compute(S){
     var brk=S.test.tie!=='share';
     var tieCmp=function(a,b){var d=b.tot-a.tot;if(d||!brk)return d;for(var j=0;j<5;j++){var x=a.k.marks[j]||0,y=b.k.marks[j]||0;if(x!==y)return y-x;}var da=a.k.dob||'9999',db=b.k.dob||'9999';return da<db?-1:da>db?1:0;};
     g.appeared.sort(function(a,b){return tieCmp(a,b)||a.k.name.localeCompare(b.k.name);});
-    var wlNo=0;
+    var wlNo=0,eN=0,eP=null;
     g.appeared.forEach(function(r,i){
       var p=g.appeared[i-1];
       r.rank=(p&&tieCmp(p,r)===0)?p.rank:i+1;
       r.pct=Math.round(r.pct*100)/100;
       r.grade=gradeOf(r.pct);
       if(r.pct<c.pass)r.status=STATUS.NQ;
-      else if(r.rank<=c.seats)r.status=STATUS.SEL;
-      else if(r.rank<=c.seats+c.wait)r.status=STATUS.WL;
-      else r.status=STATUS.Q;
+      else if(AG.rule==='block'&&r.ageBad){r.status=STATUS.NQ;r.ageFail=true;}
+      else{eN++;r.sr=(eP&&tieCmp(eP,r)===0)?eP.sr:eN;eP=r;
+        if(r.sr<=c.seats)r.status=STATUS.SEL;
+        else if(r.sr<=c.seats+c.wait)r.status=STATUS.WL;
+        else r.status=STATUS.Q;}
       r.auto=r.status;
       if(OVR[r.k.ov])r.status=OVR[r.k.ov];
       r.over=r.status!==r.auto;
@@ -412,11 +426,12 @@ function compute(S){
     var st={applied:g.list.length,appeared:g.appeared.length,absent:0,pending:0,sel:0,wl:0,q:0,nq:0,ns:0,over:0,seats:c.seats,avg:0,top:null,hi:0,pub:isPub(S,code)};
     g.list.forEach(function(r){if(r.status===STATUS.AB)st.absent++;else if(r.status===STATUS.PEN)st.pending++;else if(r.status===STATUS.SEL)st.sel++;else if(r.status===STATUS.WL)st.wl++;else if(r.status===STATUS.Q)st.q++;else if(r.status===STATUS.NQ)st.nq++;else if(r.status===STATUS.NS)st.ns++;if(r.over)st.over++;});
     st.qualified=g.appeared.filter(function(r){return r.pct>=c.pass;}).length;
+    st.under=g.list.filter(function(r){return r.ageBad;}).length;st.nodob=g.list.filter(function(r){return r.noDob;}).length;
     st.vacant=Math.max(0,c.seats-st.sel);
     if(g.appeared.length){st.avg=g.appeared.reduce(function(a,r){return a+r.pct;},0)/g.appeared.length;st.top=g.appeared[0];st.hi=g.appeared[0].pct;}
     g.stats=st;all=all.concat(g.list);
   });
-  var T={applied:0,appeared:0,absent:0,pending:0,sel:0,wl:0,q:0,nq:0,ns:0,over:0,seats:0,qualified:0,vacant:0};
+  var T={applied:0,appeared:0,absent:0,pending:0,sel:0,wl:0,q:0,nq:0,ns:0,over:0,seats:0,qualified:0,vacant:0,under:0,nodob:0};
   order.forEach(function(code){var s=by[code].stats;for(var key in T)T[key]+=s[key];});
   var ap=all.filter(function(r){return r.rank!==null;});
   T.avg=ap.length?ap.reduce(function(a,r){return a+r.pct;},0)/ap.length:0;
@@ -432,6 +447,7 @@ function remarkOf(r,S){
   if(r.status===STATUS.WL)return 'Waiting List No. '+r.wl;
   if(r.status===STATUS.Q)return 'Qualified - not within merit seats';
   if(r.status===STATUS.NS)return 'Not selected for admission';
+  if(r.status===STATUS.NQ&&r.ageFail){var AG=ageCfg(S),code=r.cls.code;return r.under?'Not eligible - below '+AG.min[code]+' years on '+fmtDMY(AG.asOn):'Not eligible - above '+AG.max[code]+' years on '+fmtDMY(AG.asOn);}
   if(r.status===STATUS.NQ)return 'Did not qualify (below '+r.cls.pass+'%)';
   if(r.status===STATUS.AB)return 'Absent in the test';
   return 'Result pending';
@@ -463,7 +479,7 @@ function sampleState(){
       var g=rnd()<0.5?'Male':'Female';
       var sur=pick(surn);
       var name=(g==='Male'?pick(boys):pick(girls))+' '+sur;
-      var y=2026-ageOf[c.code]-(rnd()<0.3?1:0);
+      var y=2026-ageOf[c.code]-(rnd()<0.3?1:0)+((c.code==='NUR'||c.code==='LKG'||c.code==='UKG')&&rnd()<0.07?1:0);
       var dob=y+'-'+('0'+(1+Math.floor(rnd()*12))).slice(-2)+'-'+('0'+(1+Math.floor(rnd()*28))).slice(-2);
       var k={id:uid()+i,form:'F'+(form++),roll:nextRoll(S,c.code),cls:c.code,name:name,gender:g,dob:dob,father:pick(fathers)+' '+sur,mother:pick(mothers)+' '+sur,phone:'9'+Math.floor(100000000+rnd()*899999999),address:pick(vill),category:pick(cats),prev:c.code==='NUR'?'':pick(['Holy Cross School','Govt. Primary School','Gongrai H.S. School','Bethel English School','St. James H.S. School']),stream:c.code==='XI'?pick(['Science','Science','Arts','Commerce']):'',absent:rnd()<0.06,marks:[null,null,null,null,null]};
       var ability=0.3+rnd()*0.68;
@@ -625,15 +641,17 @@ function resultPDF(S,R,codes,p){
     y=statBoxes(p,y,[['Applied',st.applied],['Appeared',st.appeared],['Absent',st.absent],['Qualified',st.qualified],['Selected',st.sel,C.greenS,C.green],['Not qualified',st.nq,C.redS,C.red]]);
     var subs=[];c.subjects.forEach(function(s,i){if(s.n&&s.m>0)subs.push([s,i]);});
     var sw=Math.max(30,Math.min(40,Math.floor(170/Math.max(1,subs.length))));
-    var cols=[{h:'Rank',w:26,a:'c'},{h:'Roll No.',w:46,a:'c'},{h:'Name of Candidate',w:100,a:'l'}];
+    var AGc=ageCfg(S),hasAge=AGc.min[code]!=null||AGc.max[code]!=null;
+    var cols=[{h:'Rank',w:hasAge?22:26,a:'c'},{h:'Roll No.',w:hasAge?42:46,a:'c'},{h:'Name of Candidate',w:100,a:'l'}];if(hasAge){cols.push({h:'Age*',w:34,a:'c'});sw=Math.max(28,sw-4);}
     subs.forEach(function(x){cols.push({h:x[0].n+' ('+x[0].m+')',w:sw,a:'c'});});
     cols.push({h:'Total ('+subs.reduce(function(a,x){return a+x[0].m;},0)+')',w:34,a:'c'},{h:'%',w:36,a:'c'},{h:'Grade',w:28,a:'c'},{h:'Result',w:64,a:'c'});
     var tw0=cols.reduce(function(a,x){return a+x.w;},0);cols[2].w+=523-tw0;
-    var rows=g.sorted.map(function(r){var a=[r.rank?String(r.rank):'-',r.k.roll,r.k.name];subs.forEach(function(x){var v=r.k.marks[x[1]];a.push(r.status===STATUS.AB?'AB':v==null?'-':String(v));});
+    var rows=g.sorted.map(function(r){var a=[r.rank?String(r.rank):'-',r.k.roll,r.k.name];if(hasAge)a.push(r.age?r.age.y+'y '+r.age.m+'m':'-');subs.forEach(function(x){var v=r.k.marks[x[1]];a.push(r.status===STATUS.AB?'AB':v==null?'-':String(v));});
       a.push(r.rank?String(r.tot):'-',r.rank?fix2(r.pct):'-',r.rank?r.grade:'-',statusShort(r));a.__r=r;return a;});
     var last=cols.length-1;
     y=pdfTable(p,S,y,cols,rows,{fs:7.8,hfs:7,rowH:17,contTitle:'Consolidated result - '+c.name+' (continued)',
-      cellStyle:function(row,ci){if(ci===last){var sc=statusColors(row.__r.status);return {pill:sc[1],color:sc[0],bold:true,size:6.8};}return null;}});
+      cellStyle:function(row,ci){if(ci===last){var sc=statusColors(row.__r.status);return {pill:sc[1],color:sc[0],bold:true,size:6.8};}if(hasAge&&ci===3&&row.__r.ageBad)return {bold:true,color:C.red};return null;}});
+    if(hasAge){y+=4;p.text('* Age as on '+fmtDMY(AGc.asOn)+'. Required: '+(AGc.min[code]!=null?AGc.min[code]+'+ years':'')+(AGc.max[code]!=null?' up to '+AGc.max[code]+' years':'')+'. Red = '+(AGc.rule==='block'?'not eligible (age)':'outside the age limit')+'.',ML,y+8,{size:7.5,color:C.mute});y+=12;}
     signatures(p,S,y+6);
   });
   return p;
@@ -645,7 +663,7 @@ function scoreCardPDF(S,R,list,p){
     var y=pdfHeader(p,S,(isPub(S,c.code)?'':'PROVISIONAL ')+'ENTRANCE TEST SCORE CARD',S.test.title+' for admission - Session '+S.test.session);
     var W=523,x=ML;
     p.rect(x,y,W,132,{fill:'#ffffff',stroke:C.line,lw:0.8,r:8});
-    var kv=[['Roll No.',k.roll],['Form No.',k.form],["Candidate's Name",k.name],['Class applied for',c.name+(k.stream?' ('+k.stream+')':'')],["Father's Name",k.father],["Mother's Name",k.mother],['Date of Birth',fmtDMY(k.dob)],['Gender / Category',(k.gender||'-')+' / '+(k.category||'-')]];
+    var kv=[['Roll No.',k.roll],['Form No.',k.form],["Candidate's Name",k.name],['Class applied for',c.name+(k.stream?' ('+k.stream+')':'')],["Father's Name",k.father],["Mother's Name",k.mother],['Date of Birth / Age',(fmtDMY(k.dob)||'-')+(r.age?'  ('+ageTxt(r.age)+')':'')],['Gender / Category',(k.gender||'-')+' / '+(k.category||'-')]];
     kv.forEach(function(e,i){var col=i%2,row=Math.floor(i/2),cx=x+14+col*205,cy=y+22+row*29;p.text(e[0].toUpperCase(),cx,cy,{size:6.8,color:C.mute,bold:true});p.text(e[1]||'-',cx,cy+12,{size:10,bold:i===2,maxW:195});});
     if(!p.photo(k.id,x+W-96,y+12,80,100)){p.rect(x+W-100,y+14,84,104,{stroke:C.line,lw:0.8,dash:'3 2',r:4});p.text('Photograph',x+W-58,y+70,{size:8,color:C.mute,align:'center'});}
     y+=148;
@@ -778,10 +796,10 @@ function stStyle(st){return st===STATUS.SEL?8:st===STATUS.NQ?9:st===STATUS.WL?10
 function titleLines(S,line){return [S.school.name,S.school.address,S.school.affil,line];}
 function classResultSheet(S,R,code){
   var g=R.by[code],c=g.cls,subs=[];c.subjects.forEach(function(s,i){if(s.n&&s.m>0)subs.push([s,i]);});
-  var header=['Rank','Roll No.','Form No.',"Candidate's Name","Father's Name",'Gender','Category'];if(code==='XI')header.push('Stream');
+  var header=['Rank','Roll No.','Form No.',"Candidate's Name","Father's Name",'Gender','Category','Date of Birth','Age ('+fmtDMY(ageCfg(S).asOn)+')'];if(code==='XI')header.push('Stream');
   subs.forEach(function(x){header.push(x[0].n+' ('+x[0].m+')');});header.push('Total ('+subs.reduce(function(a,x){return a+x[0].m;},0)+')','Percentage','Grade','Result','Remarks','Review note');
-  var widths=[7,11,9,26,24,9,10];if(code==='XI')widths.push(11);subs.forEach(function(){widths.push(11);});widths.push(10,11,8,15,30,26);
-  var rows=g.sorted.map(function(r){var a=[{v:r.rank||'-',s:6},{v:r.k.roll,s:6},{v:r.k.form,s:6},{v:r.k.name,s:7},r.k.father,{v:r.k.gender,s:6},{v:r.k.category,s:6}];if(code==='XI')a.push({v:r.k.stream,s:6});
+  var widths=[7,11,9,26,24,9,10,12,14];if(code==='XI')widths.push(11);subs.forEach(function(){widths.push(11);});widths.push(10,11,8,15,30,26);
+  var rows=g.sorted.map(function(r){var a=[{v:r.rank||'-',s:6},{v:r.k.roll,s:6},{v:r.k.form,s:6},{v:r.k.name,s:7},r.k.father,{v:r.k.gender,s:6},{v:r.k.category,s:6},{v:fmtDMY(r.k.dob)||'',s:6},{v:r.age?ageTxt(r.age)+(r.ageBad?(r.under?' - UNDER AGE':' - OVER AGE'):''):'',s:r.ageBad?7:6}];if(code==='XI')a.push({v:r.k.stream,s:6});
     subs.forEach(function(x){var v=r.k.marks[x[1]];a.push({v:r.status===STATUS.AB?'AB':v==null?'-':v,s:6});});
     a.push({v:r.rank?r.tot:'-',s:13},{v:r.rank?Math.round(r.pct*100)/100:'-',s:11},{v:r.rank?r.grade:'-',s:6},{v:statusShort(r),s:stStyle(r.status)},remarkOf(r,S),r.over?('Changed in review from '+r.auto+(r.k.note?': '+r.k.note:'')):(r.k.note||''));return a;});
   return {name:c.name,title:titleLines(S,((isPub(S,code)?'':'PROVISIONAL ')+S.test.title+' Result '+S.test.session+' - '+c.name).toUpperCase()),redLast:true,header:header,widths:widths,rows:rows,landscape:true,footer:S.school.name+' - '+S.test.title+' '+S.test.session};
@@ -823,8 +841,11 @@ function seatPlan(S,R){
     var grid={};rooms.forEach(function(rm){grid[rm.id]=[];for(var i=0;i<+rm.cap;i++)grid[rm.id].push(null);});
     var rest=[];
     seq.forEach(function(r){var f=fix&&fix[r.k.id];if(f&&grid[f[0]]&&f[1]>=1&&f[1]<=grid[f[0]].length&&!grid[f[0]][f[1]-1])grid[f[0]][f[1]-1]=r;else rest.push(r);});
-    rest.forEach(function(r){for(var i=0;i<rooms.length;i++){var gr=grid[rooms[i].id],j=gr.indexOf(null);if(j>=0){gr[j]=r;return;}}s.unseated.push(r);});
-    rooms.forEach(function(rm){var gr=grid[rm.id],n=gr.filter(Boolean).length;if(!n)return;var cc={};gr.forEach(function(r,j){if(r){cc[r.cls.code]=(cc[r.cls.code]||0)+1;by[r.k.id]={room:rm,seat:j+1,sess:s};}});s.rooms.push({room:rm,seats:gr,n:n,cc:cc});});
+    var act=rooms.map(function(rm){var L=[rm.c1,rm.c2].filter(Boolean);return {rm:rm,L:L.some(function(x){return s.classes.indexOf(x)>=0;})?L:null};});
+    s.chosen=act.filter(function(a){return a.L;}).length;
+    rest.forEach(function(r){var code=r.cls.code,tr=act.filter(function(a){return a.L&&a.L.indexOf(code)>=0;}).concat(act.filter(function(a){return !a.L;}));
+      for(var i=0;i<tr.length;i++){var gr=grid[tr[i].rm.id],j=gr.indexOf(null);if(j>=0){gr[j]=r;return;}}s.unseated.push(r);});
+    rooms.forEach(function(rm,ri){var gr=grid[rm.id],n=gr.filter(Boolean).length;if(!n)return;var cc={};gr.forEach(function(r,j){if(r){cc[r.cls.code]=(cc[r.cls.code]||0)+1;by[r.k.id]={room:rm,seat:j+1,sess:s};}});s.rooms.push({room:rm,seats:gr,n:n,cc:cc,chosen:!!act[ri].L});});
   });
   return {sessions:keys.map(function(k){return sess[k];}),by:by,rooms:rooms,cap:rooms.reduce(function(a,r){return a+(+r.cap);},0)};
 }
@@ -1224,7 +1245,7 @@ function papersPDF(S,R,plan,P,p){
   return p;
 }
 
-if(typeof module!=='undefined'&&typeof window==='undefined')module.exports={seatPlan:seatPlan,dutyPlan:dutyPlan,paperPlan:paperPlan,seatChartPDF:seatChartPDF,attendancePDF:attendancePDF,dutyPDF:dutyPDF,papersPDF:papersPDF,jobsPDF:jobsPDF,jobPlan:jobPlan,jobsSheets:jobsSheets,hostelCompute:hostelCompute,hostelCfg:hostelCfg,schedOf:schedOf,setPhotos:function(o){PHOTOS=o;},isPub:isPub,defaultState:defaultState,normalize:normalize,sampleState:sampleState,compute:compute,noticePDF:noticePDF,resultPDF:resultPDF,scoreCardPDF:scoreCardPDF,admitPDF:admitPDF,awardPDF:awardPDF,summaryPDF:summaryPDF,pdfFooter:pdfFooter,PDF:PDF,makeXlsx:makeXlsx,classResultSheet:classResultSheet,meritSheet:meritSheet,summarySheet:summarySheet,candidatesSheet:candidatesSheet,STATUS:STATUS};
+if(typeof module!=='undefined'&&typeof window==='undefined')module.exports={seatPlan:seatPlan,dutyPlan:dutyPlan,paperPlan:paperPlan,seatChartPDF:seatChartPDF,attendancePDF:attendancePDF,dutyPDF:dutyPDF,papersPDF:papersPDF,jobsPDF:jobsPDF,jobPlan:jobPlan,jobsSheets:jobsSheets,hostelCompute:hostelCompute,hostelCfg:hostelCfg,ageCfg:ageCfg,ageAt:ageAt,schedOf:schedOf,setPhotos:function(o){PHOTOS=o;},isPub:isPub,defaultState:defaultState,normalize:normalize,sampleState:sampleState,compute:compute,noticePDF:noticePDF,resultPDF:resultPDF,scoreCardPDF:scoreCardPDF,admitPDF:admitPDF,awardPDF:awardPDF,summaryPDF:summaryPDF,pdfFooter:pdfFooter,PDF:PDF,makeXlsx:makeXlsx,classResultSheet:classResultSheet,meritSheet:meritSheet,summarySheet:summarySheet,candidatesSheet:candidatesSheet,STATUS:STATUS};
 
 LOGO_JPG=atob(LOGO_B64);
 </script>
@@ -1264,7 +1285,7 @@ function save(o){
 }
 const mainRef=()=>Live.fs.collection('entrance').doc('main');
 const plain=o=>JSON.parse(JSON.stringify(o));
-function metaObj(){return plain({v:1,school:S.school,test:S.test,classes:S.classes,seq:S.seq,sample:!!S.sample,teachersMarks:!!S.teachersMarks,pub:S.pub||{},rooms:S.rooms||[],staff:S.staff||[],sched:S.sched||{},duty:S.duty||{},jobs:S.jobs||[],hostel:S.hostel||{},exam:S.exam||{},seatFix:S.seatFix||null,apply:S.apply||{},savedAt:Date.now(),by:Live.user?Live.user.email:''});}
+function metaObj(){return plain({v:1,school:S.school,test:S.test,classes:S.classes,seq:S.seq,sample:!!S.sample,teachersMarks:!!S.teachersMarks,pub:S.pub||{},rooms:S.rooms||[],staff:S.staff||[],sched:S.sched||{},duty:S.duty||{},jobs:S.jobs||[],hostel:S.hostel||{},age:S.age||{},exam:S.exam||{},seatFix:S.seatFix||null,apply:S.apply||{},savedAt:Date.now(),by:Live.user?Live.user.email:''});}
 function candsMap(code){const m={};S.cands.filter(k=>k.cls===code).forEach(k=>m[k.id]=plain(k));return m;}
 async function flush(){
   if(!Live.on||Live.busy)return;Live.busy=true;
@@ -1345,7 +1366,7 @@ function unsubAll(){Live.unsub.forEach(f=>{try{f();}catch(e){}});Live.unsub=[];L
 function subscribe(){
   unsubAll();const main=mainRef();
   Live.unsub.push(main.onSnapshot(d=>{if(!d.exists||Live.meta||Live.full||Live.wAll)return;const m=d.data()||{};
-    const n=normalize(Object.assign({},m,{cands:[]}));S.rooms=n.rooms;S.staff=n.staff;S.sched=n.sched;S.duty=n.duty;S.jobs=n.jobs;S.hostel=n.hostel;S.exam=n.exam;S.seatFix=n.seatFix;S.apply=n.apply;
+    const n=normalize(Object.assign({},m,{cands:[]}));S.rooms=n.rooms;S.staff=n.staff;S.sched=n.sched;S.duty=n.duty;S.jobs=n.jobs;S.hostel=n.hostel;S.age=n.age;S.exam=n.exam;S.seatFix=n.seatFix;S.apply=n.apply;
     S.school=n.school;S.test=n.test;S.classes=n.classes;S.seq=m.seq||{};S.sample=!!m.sample;S.teachersMarks=!!m.teachersMarks;S.pub=(m.pub&&typeof m.pub==='object')?m.pub:{};afterRemote();},e=>liveFail(e)));
   Live.unsub.push(main.collection('p').onSnapshot(snap=>{snap.docChanges().forEach(c=>{if(c.type==='removed')delete PHOTOS[c.doc.id];else PHOTOS[c.doc.id]=(c.doc.data()||{}).d;});photosLocal();},()=>{}));
   Live.unsub.push(main.collection('c').onSnapshot(snap=>{if(Live.full||Live.wAll)return;let ch=false;
@@ -1421,7 +1442,7 @@ function vDashboard(){
   const rows=R.order.map(c=>{const s=R.by[c].stats;return `<tr><td><b>${esc(clsName(c))}</b></td><td class="n">${s.seats}</td><td class="n">${s.applied}</td><td class="n">${s.appeared}</td><td class="n">${s.absent}</td><td class="n">${s.qualified}</td><td class="n" style="color:var(--green);font-weight:700">${s.sel}</td><td class="n">${s.wl}</td><td class="n">${s.vacant}</td><td class="n">${s.appeared?fix2(s.avg):'–'}</td><td>${s.top?esc(s.top.k.name)+' <span class="muted">'+fix2(s.top.pct)+'%</span>':'–'}</td><td>${s.pub?'<span class="pill p-sel">PUBLISHED</span>':s.applied?'<span class="pill p-wl">DRAFT</span>':''}</td></tr>`;}).join('');
   const top=T.top.map((r,i)=>`<li><span class="rk">${i+1}</span><span><b>${esc(r.k.name)}</b><br><span class="muted" style="font-size:12.5px">${esc(r.cls.name)} · ${esc(r.k.roll)}</span></span><em>${fix2(r.pct)}%</em></li>`).join('')||'<li class="muted">No marks entered yet</li>';
   const gsum=T.gender.Male+T.gender.Female+T.gender.Other||1;
-  return sampleBanner()+`<div class="lede"><div><h2>${T.sel} selected for ${T.seats} seats${T.seats?' ('+rate+'% filled)':''}</h2><p>${T.appeared} of ${T.applied} candidates appeared on ${esc(fmtDate(S.test.date))} · ${T.pending} result${T.pending===1?'':'s'} pending · result date ${esc(fmtDate(S.test.resultDate))}</p></div>
+  return sampleBanner()+(T.under||T.nodob?`<div class="banner" style="background:var(--redS);color:var(--red)"><span>${T.under?`<b>${T.under} child(ren) outside the age limit</b> (as on ${esc(fmtDMY(ageCfg(S).asOn))}) — ${ageCfg(S).rule==='block'?'they cannot be selected':'shown in red in Results'}.`:''}${T.nodob?` ${T.nodob} child(ren) have no date of birth for the age check.`:''}</span><button class="btn sm" data-go="setup">Age rule</button></div>`:'')+`<div class="lede"><div><h2>${T.sel} selected for ${T.seats} seats${T.seats?' ('+rate+'% filled)':''}</h2><p>${T.appeared} of ${T.applied} candidates appeared on ${esc(fmtDate(S.test.date))} · ${T.pending} result${T.pending===1?'':'s'} pending · result date ${esc(fmtDate(S.test.resultDate))}</p></div>
   <div class="row noprint"><button class="btn pri" data-a="sumpdf">Summary report PDF</button><button class="btn" data-a="allxls">Full result Excel</button></div></div>
   <div class="kpis">
    <div class="kpi"><b>${T.applied}</b><span>Applicants</span></div><div class="kpi"><b>${T.appeared}</b><span>Appeared</span></div><div class="kpi"><b>${T.absent}</b><span>Absent</span></div><div class="kpi"><b>${T.qualified}</b><span>Qualified</span></div>
@@ -1450,7 +1471,7 @@ function vCandidates(){
   return sampleBanner()+`<div class="lede"><div><h2>Candidates</h2><p>${S.cands.length} registered · roll numbers are given automatically by class</p></div>${canEdit()?'<div class="row"><button class="btn pri" data-a="add">+ Add candidate</button><label class="btn" style="display:inline-flex;align-items:center">⬆ Upload Excel<input type="file" id="upFile" accept=".xlsx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden></label><button class="btn" data-a="tpl">⬇ Download template</button><button class="btn" data-a="bulk">Paste from Excel</button></div>':''}</div>
   ${(()=>{const dp=dupPairs();return dp.length?`<div class="banner"><span><b>${dp.length} possible duplicate${dp.length>1?'s':''}</b> (same name and father's name): ${dp.slice(0,6).map(x=>esc(x[0].roll+' / '+x[1].roll+' '+x[1].name)).join(' · ')}</span></div>`:''})()}<div class="tools"><label>Class<select id="ccls">${clsOpts(ui.ccls,true)}</select></label><label style="flex:1;min-width:200px">Search<input id="q" placeholder="Name, roll no., father's name" value="${esc(ui.q)}"></label><button class="btn" data-a="candxls">Register Excel</button></div>
   <div class="card scroll" style="padding:6px 10px"><table class="stack"><thead><tr><th>Roll No.</th><th>Name</th><th>Class</th><th>Father's name</th><th>Gender</th><th>Contact</th><th>Result</th><th></th></tr></thead><tbody>
-  ${shown.map(r=>`<tr><td><b>${esc(r.k.roll)}</b></td><td>${esc(r.k.name)}</td><td>${esc(r.cls.name)}</td><td>${esc(r.k.father)}</td><td>${esc(r.k.gender)}</td><td>${esc(r.k.phone)}</td><td>${pill(r)}</td><td class="n">${canEdit()?`<button class="btn sm" data-edit="${esc(r.k.id)}">Edit</button> <button class="btn sm red" data-del="${esc(r.k.id)}">Delete</button>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No candidates yet. Tap “Add candidate”.</td></tr>'}
+  ${shown.map(r=>`<tr><td><b>${esc(r.k.roll)}</b></td><td>${esc(r.k.name)}${r.age?`<div class="muted" style="font-size:12px">${r.age.y}y ${r.age.m}m${ageTag(r)}</div>`:(r.noDob?'<div class="muted" style="font-size:12px">No DOB</div>':'')}</td><td>${esc(r.cls.name)}</td><td>${esc(r.k.father)}</td><td>${esc(r.k.gender)}</td><td>${esc(r.k.phone)}</td><td>${pill(r)}</td><td class="n">${canEdit()?`<button class="btn sm" data-edit="${esc(r.k.id)}">Edit</button> <button class="btn sm red" data-del="${esc(r.k.id)}">Delete</button>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No candidates yet. Tap “Add candidate”.</td></tr>'}
   </tbody></table>${list.length>400?`<p class="muted">Showing first 400 of ${list.length}. Use search or class filter.</p>`:''}</div>`;
 }
 function candForm(id){
@@ -1461,7 +1482,7 @@ function candForm(id){
    ${f('roll','Roll No. (blank = automatic)',k.roll)}${f('form','Form / Application No.',k.form)}
    <label class="wide">Candidate's name *<input name="name" required value="${esc(k.name||'')}"></label>
    <label>Gender<select name="gender">${['','Male','Female','Other'].map(g=>`<option${g===k.gender?' selected':''}>${g}</option>`).join('')}</select></label>
-   ${f('dob','Date of birth',k.dob,'date')}${f('father',"Father's name",k.father)}${f('mother',"Mother's name",k.mother)}${f('phone','Contact number',k.phone,'tel')}
+   <label>Date of birth<input name="dob" type="date" value="${esc(k.dob||'')}"><span id="cAge" class="muted" style="font-size:12px"></span></label>${f('father',"Father's name",k.father)}${f('mother',"Mother's name",k.mother)}${f('phone','Contact number',k.phone,'tel')}
    <label>Category<select name="category">${['General','ST','SC','OBC','Other'].map(g=>`<option${g===k.category?' selected':''}>${g}</option>`).join('')}</select></label>
    ${f('address','Address / Village',k.address)}${f('prev','Previous school',k.prev)}
    <div class="wide" style="grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><img id="phPrev" alt="" src="${esc(id&&PHOTOS[id]||'')}" style="width:64px;height:80px;object-fit:cover;border-radius:8px;background:var(--greyS);${id&&PHOTOS[id]?'':'display:none'}"><label style="display:grid;gap:4px;font-size:13px;color:var(--mute)">Photo (optional, prints on admit card and score card)<input type="file" id="phIn" accept="image/*"></label><button type="button" class="btn sm red" id="phDel">Remove photo</button></div>
@@ -1469,6 +1490,10 @@ function candForm(id){
    <label>Stream (Class XI)<select name="stream">${['','Science','Arts','Commerce'].map(g=>`<option${g===k.stream?' selected':''}>${g}</option>`).join('')}</select></label>
    <p id="cfErr" class="wide" style="grid-column:1/-1;color:var(--red);margin:0;min-height:1.2em"></p><div class="row wide" style="grid-column:1/-1;justify-content:flex-end"><button type="button" class="btn" data-x="close">Cancel</button><button class="btn pri" type="submit">Save candidate</button></div></form>`);
   let PH_NEW;
+  const showAge=()=>{const F=$('#cform'),AG=ageCfg(S),A=ageAt(F.dob.value,AG.asOn),code=F.cls.value,mn=AG.min[code],mx=AG.max[code],el=$('#cAge');if(!el)return;
+    if(!A){el.textContent=mn!=null?'Needed for the age check ('+mn+'+ years)':'';el.style.color='';return;}const bad=(mn!=null&&A.y<mn)||(mx!=null&&A.y>mx);
+    el.innerHTML='Age on '+esc(fmtDMY(AG.asOn))+': <b>'+A.y+' years '+A.m+' months</b>'+(bad?(mn!=null&&A.y<mn?' — <b>under age</b> (needs '+mn+'+)':' — <b>over age</b> (max '+mx+')'):'');el.style.color=bad?'var(--red)':'';};
+  showAge();$('#cform').dob.addEventListener('input',showAge);$('#cform').cls.addEventListener('change',showAge);
   $('#phIn').onchange=e=>{const f=e.target.files[0];if(f)readPhoto(f,d=>{PH_NEW=d;const im=$('#phPrev');im.src=d;im.style.display='';});};
   $('#phDel').onclick=()=>{PH_NEW=null;const im=$('#phPrev');im.removeAttribute('src');im.style.display='none';};
   $('#cform').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target).entries());d.name=d.name.trim();d.hostel=!!d.hostel;if(!d.name){toast('Enter the candidate name');return;}
@@ -1519,8 +1544,8 @@ function vResults(){
   return sampleBanner()+`<div class="lede"><div><h2>Result · ${esc(c.name)}</h2><p>${s.appeared} appeared · ${s.sel} selected of ${s.seats} seats · ${s.wl} on waiting list · ${s.nq} not qualified${s.pending?' · '+s.pending+' pending':''}</p></div>
   <div class="row"><button class="btn pri" data-a="respdf">Result sheet PDF</button><button class="btn" data-a="resxls">Excel</button><button class="btn" data-a="allpdf">All classes PDF</button><button class="btn" data-a="allxls">All classes Excel</button></div></div>
   <div class="tools"><label>Class<select id="rcls">${clsOpts(ui.rcls)}</select></label><label>Result<select id="rstat"><option value="">All</option>${Object.values(STATUS).map(v=>`<option${v===ui.rstat?' selected':''}>${v}</option>`).join('')}</select></label><label style="flex:1;min-width:180px">Search<input id="q2" value="${esc(ui.q)}" placeholder="Name or roll no."></label></div>
-  <div class="card scroll" style="padding:6px 10px"><table class="stack"><thead><tr><th class="c">Rank</th><th>Roll No.</th><th>Name</th><th>Father's name</th>${subs.map(x=>`<th class="n">${esc(x[0].n)} (${x[0].m})</th>`).join('')}<th class="n">Total</th><th class="n">%</th><th class="c">Grade</th><th>Result</th></tr></thead><tbody>
-  ${list.map(r=>`<tr><td class="c"><b>${r.rank||'–'}</b></td><td>${esc(r.k.roll)}</td><td><b>${esc(r.k.name)}</b></td><td>${esc(r.k.father)}</td>${subs.map(x=>`<td class="n">${r.k.absent?'AB':r.k.marks[x[1]]==null?'–':r.k.marks[x[1]]}</td>`).join('')}<td class="n"><b>${r.rank?r.tot:'–'}</b></td><td class="n">${r.rank?fix2(r.pct):'–'}</td><td class="c">${r.rank?r.grade:'–'}</td><td>${pill(r)}</td></tr>`).join('')||'<tr><td colspan="12" class="muted">Nothing to show.</td></tr>'}
+  <div class="card scroll" style="padding:6px 10px"><table class="stack"><thead><tr><th class="c">Rank</th><th>Roll No.</th><th>Name</th><th>Father's name</th><th>Age</th>${subs.map(x=>`<th class="n">${esc(x[0].n)} (${x[0].m})</th>`).join('')}<th class="n">Total</th><th class="n">%</th><th class="c">Grade</th><th>Result</th></tr></thead><tbody>
+  ${list.map(r=>`<tr><td class="c"><b>${r.rank||'–'}</b></td><td>${esc(r.k.roll)}</td><td><b>${esc(r.k.name)}</b></td><td>${esc(r.k.father)}</td><td style="white-space:nowrap">${ageCell(r)}</td>${subs.map(x=>`<td class="n">${r.k.absent?'AB':r.k.marks[x[1]]==null?'–':r.k.marks[x[1]]}</td>`).join('')}<td class="n"><b>${r.rank?r.tot:'–'}</b></td><td class="n">${r.rank?fix2(r.pct):'–'}</td><td class="c">${r.rank?r.grade:'–'}</td><td>${pill(r)}</td></tr>`).join('')||'<tr><td colspan="12" class="muted">Nothing to show.</td></tr>'}
   </tbody></table></div>`;
 }
 
@@ -1588,6 +1613,7 @@ function vSetup(){
   ${S.classes.map((c,ci)=>`<tr><td><b>${esc(c.name)}</b></td>${['seats','wait','pass'].map(k=>`<td><input data-cls="${ci}.${k}" inputmode="numeric" value="${c[k]}" style="width:70px"${D}></td>`).join('')}
    ${c.subjects.map((s,si)=>`<td style="white-space:nowrap"><input data-sub="${ci}.${si}.n" value="${esc(s.n)}" style="width:130px"${D}> <input data-sub="${ci}.${si}.m" inputmode="numeric" value="${s.m}" style="width:56px"${D}></td>`).join('')}<td class="n" data-tot="${ci}"><b>${c.subjects.reduce((a,s)=>a+(s.n?s.m:0),0)}</b></td></tr>`).join('')}
   </tbody></table></div>${canEdit()?'<div class="row" style="margin-top:12px"><button class="btn" data-a="copysub">Copy Class VI subjects to VII – XI</button></div>':''}</div>
+  ${ageSetupCard()}
   <div class="card"><h3>Grading scale</h3><div class="row">${GRADES.map((g,i)=>`<span class="pill p-q" style="font-size:13px">${g[1]} · ${g[0]}–${i?GRADES[i-1][0]-1:100}%</span>`).join('')}</div>
   <p class="muted">Result rules: absent → ABSENT; no marks yet → PENDING; below qualifying % → NOT QUALIFIED; rank within seats → SELECTED; next ranks up to the waiting-list size → WAITING LIST; others → QUALIFIED. Equal totals are handled by the tie rule chosen above.</p></div>`;
 }
@@ -1729,13 +1755,14 @@ function exRooms(plan){
   const D=canEdit()?'':' disabled',cfg=examCfg(S);
   const rooms=(S.rooms||[]).map((r,i)=>`<tr><td><input data-room="${i}.name" value="${esc(r.name)}" style="width:140px"${D}></td><td><input data-room="${i}.cap" inputmode="numeric" value="${r.cap}" style="width:70px"${D}></td>
     <td><input data-room="${i}.cols" inputmode="numeric" value="${r.cols}" style="width:60px"${D}></td><td><input data-room="${i}.inv" inputmode="numeric" value="${r.inv||''}" placeholder="${cfg.inv}" style="width:60px"${D}></td>
+    ${['c1','c2'].map(f=>`<td><select data-room="${i}.${f}" style="min-width:118px"${D}${(f==='c2'&&!r.c1)?' disabled':''}><option value="">${f==='c1'?'Auto (any)':'—'}</option>${S.classes.map(c=>`<option value="${c.code}"${r[f]===c.code?' selected':''}>${esc(c.name)}</option>`).join('')}</select></td>`).join('')}
     <td class="n">${canEdit()?`<button class="btn sm red" data-rmdel="${i}">Remove</button>`:''}</td></tr>`).join('');
   const sess=plan.sessions.map(s=>{const need=s.total,cap=plan.cap;return `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(sessLabel(s))}</h3><span class="pill ${s.unseated.length?'p-nq':'p-sel'}">${s.total} candidates · ${cap} seats${s.unseated.length?' · '+s.unseated.length+' WITHOUT SEAT':''}</span></div>
     <p class="muted" style="margin:6px 0 10px">${s.classes.map(clsName).map(esc).join(', ')}</p>
-    ${s.rooms.length?`<div class="scroll"><table><thead><tr><th>Room</th><th class="n">Candidates</th><th>Classes (count)</th><th>Seats used</th></tr></thead><tbody>${s.rooms.map(x=>{const nums=x.seats.map((r,j)=>r?j+1:0).filter(Boolean);return `<tr><td><b>${esc(x.room.name)}</b></td><td class="n">${x.n}</td><td>${Object.keys(x.cc).map(c=>esc(clsName(c))+' ('+x.cc[c]+')').join(', ')}</td><td>${nums[0]}–${nums[nums.length-1]}</td></tr>`;}).join('')}</tbody></table></div>`:'<p class="muted">Add rooms above to make the seat plan.</p>'}
+    ${s.rooms.length?`<div class="scroll"><table><thead><tr><th>Room</th><th class="n">Candidates</th><th>Classes (count)</th><th>Seats used</th></tr></thead><tbody>${s.rooms.map(x=>{const nums=x.seats.map((r,j)=>r?j+1:0).filter(Boolean);return `<tr><td><b>${esc(x.room.name)}</b>${x.chosen?' <span class="pill p-pen" style="font-size:10.5px">chosen</span>':''}</td><td class="n">${x.n}</td><td>${Object.keys(x.cc).map(c=>esc(clsName(c))+' ('+x.cc[c]+')').join(', ')}</td><td>${nums[0]}–${nums[nums.length-1]}</td></tr>`;}).join('')}</tbody></table></div>`:'<p class="muted">Add rooms above to make the seat plan.</p>'}
     ${s.unseated.length?`<div class="banner" style="background:var(--redS);color:var(--red);margin-top:10px"><span><b>${s.unseated.length} candidates have no seat.</b> Add another room or increase seats.</span></div>`:''}</div>`;}).join('');
-  return `<div class="card"><h3>Rooms</h3><p class="muted" style="margin-top:-6px">Seats = how many candidates the room holds. Columns = benches across, for the door chart. Invigilators = teachers needed in that room (blank = ${cfg.inv}).</p>
-   <div class="scroll"><table><thead><tr><th>Room name</th><th>Seats</th><th>Columns</th><th>Invigilators</th><th></th></tr></thead><tbody>${rooms||'<tr><td colspan="5" class="muted">No rooms yet.</td></tr>'}</tbody></table></div>
+  return `<div class="card"><h3>Rooms</h3><p class="muted" style="margin-top:-6px">Seats = how many candidates the room holds. Columns = benches across, for the door chart. Invigilators = teachers needed in that room (blank = ${cfg.inv}). <b>Class</b> = choose which class sits in the room (Auto = the software decides); add a <b>2nd class</b> to seat two classes together. Rooms on Auto take everyone else.${S.seatFix?' <b style="color:var(--amber)">Seats are frozen — unfreeze, choose classes, then freeze again.</b>':''}</p>
+   <div class="scroll"><table><thead><tr><th>Room name</th><th>Seats</th><th>Columns</th><th>Invigilators</th><th>Class</th><th>2nd class</th><th></th></tr></thead><tbody>${rooms||'<tr><td colspan="7" class="muted">No rooms yet.</td></tr>'}</tbody></table></div>
    ${canEdit()?`<div class="row" style="margin-top:12px"><button class="btn pri" data-a="roomadd">+ Add room</button><button class="btn" data-a="room5">Add 5 rooms of 30</button></div>`:''}</div>
   <div class="card"><h3>Seat plan</h3>
    <label class="row" style="margin-bottom:8px"><input type="checkbox" class="chk" id="exmix" ${cfg.mix?'checked':''}${D}> <span><b>Mix classes</b> — seat children of different classes side by side (stops copying). Off = one class after another.</span></label>
@@ -2219,6 +2246,28 @@ function hostelPreview(){
 }
 Object.assign(hostelActions,{htpl:()=>hostelTemplate()});
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='hUp'&&t.files&&t.files[0]){if(!canEdit())toast('View only');else if(hostelCfg(S).pub)toast('Hostel result is published — unpublish to change');else hostelUpload(t.files[0]);t.value='';}});
+/* ---------- AGE helpers (screen) ---------- */
+const recompute=()=>{R=compute(S);};
+function ageCell(r){if(!r.age)return r.noDob?'<span class="pill p-pen" title="Date of birth missing">No DOB</span>':'<span class="muted">—</span>';
+  const t=`${r.age.y}y ${r.age.m}m`;return r.under?`<span class="pill p-nq" title="Below the required age">${t} · Under age</span>`:r.overAge?`<span class="pill p-wl" title="Above the age limit">${t} · Over age</span>`:`<span>${t}</span>`;}
+function ageTag(r){return r.under?' <span class="pill p-nq" style="font-size:10.5px">Under age</span>':r.overAge?' <span class="pill p-wl" style="font-size:10.5px">Over age</span>':'';}
+function ageSetupCard(){const AG=ageCfg(S),D=canEdit()?'':' disabled';
+  return `<div class="card"><h3>Age rule (NEP 2020)</h3><p class="muted" style="margin-top:-6px">Age is worked out from the date of birth <b>as on</b> the date below. NEP 2020: Nursery 3+, LKG 4+, UKG 5+, Class I 6+. Leave a box blank for no limit.</p>
+   <div class="form"><label>Age counted as on<input type="date" data-age="asOn" value="${esc(AG.asOn)}"${D}></label>
+    <label class="wide">Children outside the age limit<select data-age="rule"${D}><option value="warn"${AG.rule==='warn'?' selected':''}>Only highlight them (red) — panel decides</option><option value="block"${AG.rule==='block'?' selected':''}>Not eligible — cannot be SELECTED (seat goes to the next child)</option></select></label></div>
+   <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Class</th><th>Minimum age (years)</th><th>Maximum age (years)</th><th class="n">Outside limit now</th></tr></thead><tbody>
+   ${S.classes.map(c=>{const st=R.by[c.code].stats;return `<tr><td><b>${esc(c.name)}</b></td><td><input data-age="min.${c.code}" inputmode="numeric" value="${AG.min[c.code]==null?'':AG.min[c.code]}" placeholder="—" style="width:80px"${D}></td><td><input data-age="max.${c.code}" inputmode="numeric" value="${AG.max[c.code]==null?'':AG.max[c.code]}" placeholder="—" style="width:80px"${D}></td><td class="n">${st.under?`<b style="color:var(--red)">${st.under}</b>`:'0'}${st.nodob?` <span class="muted">· ${st.nodob} no DOB</span>`:''}</td></tr>`;}).join('')}
+   </tbody></table></div>
+   ${canEdit()?'<div class="row" style="margin-top:10px"><button class="btn" data-a="agereset">Use NEP ages (3 · 4 · 5 · 6)</button></div>':''}</div>`;}
+let ageT;
+document.addEventListener('input',e=>{const t=e.target;if(!t.dataset||t.dataset.age===undefined||t.tagName==='SELECT')return;if(!canEdit())return;
+  const k=t.dataset.age;S.age=Object.assign({},S.age||{});
+  if(k==='asOn'){S.age.asOn=t.value;}else{const [m,code]=k.split('.');const AG=ageCfg(S);S.age.min=Object.assign({},S.age.min||AG.min);S.age.max=Object.assign({},S.age.max||AG.max);S.age[m][code]=t.value.trim()===''?'':Math.max(0,Math.min(30,parseFloat(t.value)||0));}
+  clearTimeout(ageT);ageT=setTimeout(()=>{persist({meta:true});recompute();const ae=document.activeElement;if(!(ae&&ae.dataset&&ae.dataset.age!==undefined))route();},600);});
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||t.dataset.age===undefined)return;if(!canEdit())return;
+  if(t.tagName==='SELECT'){S.age=Object.assign({},S.age||{},{rule:t.value});persist({meta:true});recompute();route();toast(t.value==='block'?'Children outside the age limit cannot be selected':'Age limit: highlight only');return;}
+  setTimeout(()=>{const ae=document.activeElement;if(!(ae&&ae.dataset&&ae.dataset.age!==undefined)){recompute();route();}},200);});
+const ageActions={agereset:()=>{const a=Object.assign({},S.age||{});delete a.min;delete a.max;S.age=a;persist({meta:true});recompute();route();toast('NEP ages set: Nursery 3, LKG 4, UKG 5, Class I 6');}};
 document.addEventListener('click',e=>{const t=e.target.closest('[data-ex],[data-rmdel],[data-stdel]');if(!t)return;
   if(t.dataset.ex){ui.ex=t.dataset.ex;route();return;}
   if(!canEdit())return;
@@ -2236,6 +2285,7 @@ document.addEventListener('input',e=>{const t=e.target;if(!t.dataset)return;
   if(t.id==='seatq'){ui.seatq=t.value;const el=$('#seatres');if(el)el.innerHTML=seatFind(seatPlan(S,R));return;}
   if(!canEdit())return;
   if(t.dataset.sch&&t.tagName==='INPUT'){const [c,f]=t.dataset.sch.split('.');S.sched=Object.assign({},S.sched);S.sched[c]=Object.assign({},S.sched[c],{[f]:t.value});clearTimeout(exT);exT=setTimeout(()=>persist({meta:true}),500);return;}
+  if(t.dataset.room&&t.tagName==='SELECT'){const [i,f]=t.dataset.room.split('.');const r=S.rooms[+i];if(!r)return;r[f]=t.value;if(f==='c1'&&!t.value)r.c2='';persist({meta:true});route();return;}
   if(t.dataset.room){const [i,f]=t.dataset.room.split('.');const r=S.rooms[+i];if(!r)return;r[f]=f==='name'?t.value:Math.max(0,parseInt(t.value,10)||0);if(f==='cols')r.cols=Math.max(1,Math.min(8,r.cols||5));clearTimeout(exT);exT=setTimeout(()=>{persist({meta:true});const ae=document.activeElement;if(!(ae&&ae.dataset&&ae.dataset.room))route();},700);return;}
   if(t.id==='exinv'||t.id==='exspare'){const v=parseInt(t.value,10);S.exam=Object.assign({},S.exam,t.id==='exinv'?{inv:Math.max(1,v||1)}:{spare:Math.max(0,isNaN(v)?0:v)});clearTimeout(exT);exT=setTimeout(()=>persist({meta:true}),500);return;}
 });
@@ -2468,7 +2518,7 @@ const actions={
   clear:()=>void snap('Before clearing candidates')||ask('Delete all '+S.cands.length+' candidates and their marks'+(Live.on?' for everyone in SJS App':'')+'? Download a backup first if you may need them.',()=>{S.cands=[];S.seq={};S.sample=false;save({all:true});route();toast('All candidates cleared');},'Delete all candidates'),
   sample:()=>void snap('Before loading sample')||ask('Replace current data with sample candidates'+(Live.on?' for everyone in SJS App':'')+'?',()=>{const tm=!!S.teachersMarks;S=sampleState();PHOTOS={};photosLocal();S.teachersMarks=tm;S.pub={};save({all:true});route();toast('Sample data loaded');},'Load sample')
 };
-Object.assign(actions,reviewActions,examActions,jobActions,backupActions,hostelActions,formsActions);
+Object.assign(actions,reviewActions,examActions,jobActions,backupActions,hostelActions,ageActions,formsActions);
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-a],[data-go],[data-edit],[data-del],[data-x],[data-adm1]');
   if(e.target.id==='modal'){closeModal();return;}
