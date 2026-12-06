@@ -344,7 +344,7 @@ function defaultState(){
 function normalize(st){
   var d=defaultState();
   st=st||{};
-  var o={rooms:(st.rooms||[]).filter(function(r){return r&&r.id;}).map(function(r){return {id:String(r.id),name:String(r.name||''),cap:Math.max(0,parseInt(r.cap,10)||0),cols:Math.max(1,Math.min(8,parseInt(r.cols,10)||5)),inv:Math.max(0,parseInt(r.inv,10)||0)};}),staff:(st.staff||[]).filter(function(t){return t&&t.id;}).map(function(t){return {id:String(t.id),name:String(t.name||''),phone:String(t.phone||'')};}),sched:(st.sched&&typeof st.sched==='object')?st.sched:{},duty:(st.duty&&typeof st.duty==='object')?st.duty:{},hostel:(st.hostel&&typeof st.hostel==='object')?st.hostel:{},jobs:(Array.isArray(st.jobs)?st.jobs:[]).filter(function(j){return j&&j.id;}).map(function(j){return {id:String(j.id),name:String(j.name||''),cls:String(j.cls||''),date:String(j.date||''),time:String(j.time||''),place:String(j.place||''),note:String(j.note||''),t:(Array.isArray(j.t)?j.t:[]).map(String),lead:String(j.lead||''),noInv:!!j.noInv};}),exam:(st.exam&&typeof st.exam==='object')?st.exam:{},seatFix:(st.seatFix&&typeof st.seatFix==='object')?st.seatFix:null,apply:(st.apply&&typeof st.apply==='object')?st.apply:{},v:1,savedAt:st.savedAt||0,sample:!!st.sample,teachersMarks:!!st.teachersMarks,pub:(st.pub&&typeof st.pub==='object')?st.pub:{},school:Object.assign(d.school,st.school||{}),test:Object.assign(d.test,st.test||{}),classes:[],cands:[],seq:st.seq||{}};
+  var o={rooms:(st.rooms||[]).filter(function(r){return r&&r.id;}).map(function(r){return {id:String(r.id),name:String(r.name||''),cap:Math.max(0,parseInt(r.cap,10)||0),cols:Math.max(1,Math.min(8,parseInt(r.cols,10)||5)),inv:Math.max(0,parseInt(r.inv,10)||0)};}),staff:(st.staff||[]).filter(function(t){return t&&t.id;}).map(function(t){return {id:String(t.id),name:String(t.name||''),phone:String(t.phone||'')};}),sched:(st.sched&&typeof st.sched==='object')?st.sched:{},duty:(st.duty&&typeof st.duty==='object')?st.duty:{},hostel:(st.hostel&&typeof st.hostel==='object')?st.hostel:{},jobs:(Array.isArray(st.jobs)?st.jobs:[]).filter(function(j){return j&&j.id;}).map(function(j){return {id:String(j.id),name:String(j.name||''),cls:String(j.cls||''),date:String(j.date||''),time:String(j.time||''),place:String(j.place||''),note:String(j.note||''),t:(Array.isArray(j.t)?j.t:[]).map(String),lead:String(j.lead||''),noInv:!!j.noInv,need:Math.max(0,Math.min(50,parseInt(j.need,10)||0)),fix:!!j.fix};}),exam:(st.exam&&typeof st.exam==='object')?st.exam:{},seatFix:(st.seatFix&&typeof st.seatFix==='object')?st.seatFix:null,apply:(st.apply&&typeof st.apply==='object')?st.apply:{},v:1,savedAt:st.savedAt||0,sample:!!st.sample,teachersMarks:!!st.teachersMarks,pub:(st.pub&&typeof st.pub==='object')?st.pub:{},school:Object.assign(d.school,st.school||{}),test:Object.assign(d.test,st.test||{}),classes:[],cands:[],seq:st.seq||{}};
   d.classes.forEach(function(dc){
     var sc=(st.classes||[]).filter(function(x){return x.code===dc.code;})[0]||{};
     var c=Object.assign({},dc,sc);
@@ -982,6 +982,31 @@ function dutyPDF(S,R,plan,D,p){
 }
 /* ===== OTHER DUTIES: interview, evaluation, result compilation ... ===== */
 var JOB_COMMON=['Application forms & registration','Admit card issue','Question paper setting','Question paper printing & packing','Room arrangement & seat labels','Help desk & parents\' waiting area','Discipline & gate duty','Water & refreshment','Answer sheet collection & packing','Evaluation of answer scripts','Oral test / Interview','Marks entry','Result compilation & checking','Result display (notice board)','Admission desk'];
+var JOB_NEED={'Application forms & registration':2,'Admit card issue':2,'Question paper setting':3,'Question paper printing & packing':2,'Room arrangement & seat labels':3,"Help desk & parents' waiting area":2,'Discipline & gate duty':2,'Water & refreshment':2,'Answer sheet collection & packing':2,'Evaluation of answer scripts':4,'Oral test / Interview':3,'Marks entry':2,'Result compilation & checking':3,'Result display (notice board)':1,'Admission desk':2};
+function jobNeed(j){return j.need>0?j.need:(JOB_NEED[j.name]||2);}
+/* share teachers out to other duties: fewest duties first, no two duties at the same date+time, keep enough teachers for invigilation */
+function jobAuto(S,plan,mode){
+  var D=dutyPlan(S,plan),staff=D.staff;if(!staff.length)return {err:'Add teachers first (Invigilation tab)'};
+  var maxSlots=0;plan.sessions.forEach(function(s){maxSlots=Math.max(maxSlots,(s.slots||[]).length);});
+  var jobs=(S.jobs||[]).map(function(j){var o=JSON.parse(JSON.stringify(j));o.t=(o.t||[]).filter(function(id){return D.name[id];});if(mode==='all'&&!o.fix){o.t=[];o.lead='';}if(o.lead&&o.t.indexOf(o.lead)<0)o.lead='';return o;});
+  var keep={},keepN=0;jobs.forEach(function(j){if(j.noInv)j.t.forEach(function(id){if(!keep[id]){keep[id]=1;keepN++;}});});
+  var maxKeep=Math.max(0,staff.length-maxSlots),load={},idx={};
+  staff.forEach(function(t,i){idx[t.id]=i;load[t.id]=keep[t.id]?0:(D.count[t.id]||0);});
+  jobs.forEach(function(j){j.t.forEach(function(id){load[id]++;});});
+  var clash=function(a,b){return !!(a.date&&a.date===b.date&&a.time&&a.time===b.time);};
+  var open=jobs.filter(function(j){return !j.fix&&j.t.length<jobNeed(j);}),filled=0,blocked=0,go=true;
+  while(go){go=false;
+    open.forEach(function(j){if(j.t.length>=jobNeed(j))return;var best=null;
+      staff.forEach(function(t){var id=t.id;if(j.t.indexOf(id)>=0)return;
+        if(j.noInv&&!keep[id]&&keepN>=maxKeep)return;
+        if(jobs.some(function(o){return o!==j&&o.t.indexOf(id)>=0&&clash(o,j);}))return;
+        if(best===null||load[id]<load[best]||(load[id]===load[best]&&idx[id]<idx[best]))best=id;});
+      if(best){j.t.push(best);load[best]++;filled++;go=true;if(j.noInv&&!keep[best]){keep[best]=1;keepN++;load[best]-=(D.count[best]||0);}}
+    });}
+  var short=0;open.forEach(function(j){short+=Math.max(0,jobNeed(j)-j.t.length);if(j.noInv&&j.t.length<jobNeed(j))blocked++;});
+  jobs.forEach(function(j){if(!j.fix&&!j.lead&&j.t.length)j.lead=j.t[0];});
+  return {jobs:jobs,filled:filled,short:short,blocked:blocked};
+}
 function jobPlan(S,D){
   var per={},jobs=(S.jobs||[]);D.staff.forEach(function(t){per[t.id]=[];});
   jobs.forEach(function(j){(j.t||[]).forEach(function(id){if(per[id])per[id].push(j);});});
@@ -1776,15 +1801,15 @@ const examActions={
 /* ---------- OTHER DUTIES: interview, evaluation, result compilation and more ---------- */
 function exJobs(plan){
   const D=dutyPlan(S,plan),J=jobPlan(S,D),ed=canEdit();
-  const chips=j=>{const ids=(j.t||[]).filter(id=>D.name[id]);if(!ids.length)return '<span class="pill p-nq">No teacher yet</span>';
-    const lead=ids.includes(j.lead)?j.lead:'';return [lead,...ids.filter(id=>id!==lead)].filter(Boolean).map(id=>`<span class="pill ${id===lead?'p-sel':'p-q'}" style="margin:2px 4px 2px 0">${id===lead?'★ ':''}${esc(D.name[id])}${id===lead?' (In-charge)':''}</span>`).join('');};
+  const chips=j=>{const ids=(j.t||[]).filter(id=>D.name[id]),need=jobNeed(j),cnt=`<div style="font-size:12px;margin-top:2px;color:${ids.length>=need?'var(--green)':'var(--amber)'}">${ids.length} of ${need} teacher${need===1?'':'s'}${j.fix?' · <span title="Auto-assign will not change this duty">🔒 kept</span>':''}</div>`;if(!ids.length)return '<span class="pill p-nq">No teacher yet</span>'+cnt;
+    const lead=ids.includes(j.lead)?j.lead:'';return [lead,...ids.filter(id=>id!==lead)].filter(Boolean).map(id=>`<span class="pill ${id===lead?'p-sel':'p-q'}" style="margin:2px 4px 2px 0">${id===lead?'★ ':''}${esc(D.name[id])}${id===lead?' (In-charge)':''}</span>`).join('')+cnt;};
   const list=J.jobs.map((j,i)=>{const cl=jobCls(S,j),w=jobWhen(j);return `<tr><td class="n">${i+1}</td><td><b>${esc(j.name||'(no name)')}</b>${cl?` <span class="pill p-pen">${esc(cl)}</span>`:''}${j.noInv?' <span class="pill p-wl">Free from invigilation</span>':''}${j.note?`<div class="muted" style="font-size:12.5px">${esc(j.note)}</div>`:''}</td>
     <td style="white-space:nowrap">${w?esc(w).replace(/ {2}\| {2}/g,'<br>'):'<span class="muted">—</span>'}</td><td style="min-width:200px">${chips(j)}</td>
     <td class="n" style="white-space:nowrap">${ed?`<button class="btn sm" data-jobed="${esc(j.id)}">Edit</button> <button class="btn sm red" data-jobdel="${esc(j.id)}" aria-label="Remove duty">✕</button>`:''}</td></tr>`;}).join('');
   const load=D.staff.map(t=>{const L=J.per[t.id]||[],n=D.count[t.id]||0;return `<tr><td>${esc(t.name)}${D.keep[t.id]?' <span class="pill p-wl">no invigilation</span>':''}</td><td class="n">${n||'–'}</td>
     <td>${L.length?L.map(j=>esc(j.name)+(jobCls(S,j)?' ('+esc(jobCls(S,j))+')':'')+(j.lead===t.id?' <b style="color:var(--green)">★</b>':'')).join('; '):(n?'<span class="muted">—</span>':'<span class="pill p-sel">Free</span>')}</td><td class="n"><b>${n+L.length}</b></td></tr>`;}).join('');
   return `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Other duties (${J.jobs.length})</h3>
-    <div class="row">${ed?'<button class="btn pri" data-a="jobadd">+ Add duty</button><button class="btn" data-a="jobcommon">Add usual duties</button>':''}<button class="btn" data-a="jobpdf">Duty chart PDF</button><button class="btn" data-a="jobxls">Excel</button><button class="btn" data-a="jobwa">WhatsApp text</button></div></div>
+    <div class="row">${ed?'<button class="btn pri" data-a="jobauto">⚡ Auto-assign teachers</button><button class="btn" data-a="jobadd">+ Add duty</button><button class="btn" data-a="jobcommon">Add usual duties</button>':''}<button class="btn" data-a="jobpdf">Duty chart PDF</button><button class="btn" data-a="jobxls">Excel</button><button class="btn" data-a="jobwa">WhatsApp text</button></div></div>
     <p class="muted" style="margin:8px 0 12px">Interview, evaluation, result compilation, help desk, discipline — any work besides invigilation. Tap <b>Edit</b> to choose teachers and the in-charge. Teachers with the fewest duties are shown first.</p>
     ${D.staff.length?'':`<div class="banner"><span>No teachers yet. Add them in <b>Invigilation</b> (or load them from SJS App) first.</span><button class="btn sm" data-ex="duty">Go to Invigilation</button></div>`}
     ${J.jobs.length?`<div class="scroll"><table><thead><tr><th class="n">#</th><th>Duty</th><th>When &amp; where</th><th>Teachers</th><th></th></tr></thead><tbody>${list}</tbody></table></div>`:'<p class="muted">No duties yet. Tap <b>Add usual duties</b> to start with a ready list, then remove what you don\'t need.</p>'}
@@ -1795,7 +1820,7 @@ function exJobs(plan){
 }
 function jobForm(id,draft){
   const plan=seatPlan(S,R),D=dutyPlan(S,plan),J=jobPlan(S,D);
-  const j=draft||(id?S.jobs.find(x=>x.id===id):null)||{name:'',cls:'',date:'',time:'',place:'',note:'',t:[],lead:'',noInv:false};if(!j)return;
+  const j=draft||(id?S.jobs.find(x=>x.id===id):null)||{name:'',cls:'',date:'',time:'',place:'',note:'',t:[],lead:'',noInv:false,need:2,fix:false};if(!j)return;
   const sel=new Set(j.t||[]),tot=t=>(D.count[t.id]||0)+(J.per[t.id]||[]).filter(x=>x.id!==j.id).length;
   const order=D.staff.slice().sort((a,b)=>(sel.has(b.id)-sel.has(a.id))||tot(a)-tot(b));
   const row=t=>{const L=(J.per[t.id]||[]).filter(x=>x.id!==j.id),n=D.count[t.id]||0,info=[n?'Invigilation '+n:'',...L.map(x=>x.name)].filter(Boolean).join(' · ')||'No duty yet';
@@ -1810,8 +1835,10 @@ function jobForm(id,draft){
     <label>Date<input type="date" name="date" value="${esc(j.date)}"></label>
     <label>Time<input name="time" value="${esc(j.time)}" placeholder="e.g. 9:00 AM – 12:00 PM"></label>
     <label>Place<input name="place" value="${esc(j.place)}" placeholder="e.g. Library, Office"></label>
+    <label>Teachers needed<input type="number" name="need" min="1" max="50" value="${jobNeed(j)}"></label>
     <label class="wide">Note (optional)<input name="note" value="${esc(j.note)}" placeholder="e.g. Bring marks register"></label>
     <label class="wide" style="display:flex;align-items:center;gap:10px;color:var(--ink)"><input type="checkbox" class="chk" name="noInv" ${j.noInv?'checked':''}> <span><b>Keep these teachers free from invigilation</b><br><span class="muted">Use for work on the test day itself, like interview or help desk. Invigilation is shared among the other teachers.</span></span></label>
+    <label class="wide" style="display:flex;align-items:center;gap:10px;color:var(--ink)"><input type="checkbox" class="chk" name="fix" ${j.fix?'checked':''}> <span><b>🔒 Keep my choice</b><br><span class="muted">⚡ Auto-assign will never add or remove teachers on this duty.</span></span></label>
     <div class="wide" style="grid-column:1/-1"><div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Teachers <span id="jcount" class="muted"></span></b><input id="jfind" placeholder="Search teacher" style="max-width:200px"></div>
       <div style="max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 8px">${order.map(row).join('')||'<p class="muted">No teachers yet — add one below.</p>'}</div>
       <div class="row" style="margin-top:8px"><input id="jnew" placeholder="Add a new teacher's name" style="flex:1;min-width:160px"><button type="button" class="btn sm" id="jnewBtn">Add teacher</button></div></div>
@@ -1821,7 +1848,7 @@ function jobForm(id,draft){
   F.addEventListener('change',e=>{if(e.target.name==='jlead'){const c=F.querySelector('input[name=jt][value="'+CSS.escape(e.target.value)+'"]');if(c)c.checked=true;}
     if(e.target.name==='jt'&&!e.target.checked){const r=F.querySelector('input[name=jlead][value="'+CSS.escape(e.target.value)+'"]');if(r)r.checked=false;}cnt();});
   $('#jfind').oninput=e=>{const q=e.target.value.toLowerCase().trim();F.querySelectorAll('.jt').forEach(d=>d.style.display=!q||d.dataset.nm.includes(q)?'':'none');};
-  const collect=()=>{const fd=new FormData(F);return {id:j.id||(j.id=rid()),name:String(fd.get('name')||'').trim(),cls:fd.get('cls')||'',date:fd.get('date')||'',time:String(fd.get('time')||'').trim(),place:String(fd.get('place')||'').trim(),note:String(fd.get('note')||'').trim(),t:fd.getAll('jt').map(String),lead:String(fd.get('jlead')||''),noInv:!!fd.get('noInv')};};
+  const collect=()=>{const fd=new FormData(F);return {id:j.id||(j.id=rid()),name:String(fd.get('name')||'').trim(),cls:fd.get('cls')||'',date:fd.get('date')||'',time:String(fd.get('time')||'').trim(),place:String(fd.get('place')||'').trim(),note:String(fd.get('note')||'').trim(),t:fd.getAll('jt').map(String),lead:String(fd.get('jlead')||''),noInv:!!fd.get('noInv'),need:Math.max(1,Math.min(50,parseInt(fd.get('need'),10)||1)),fix:!!fd.get('fix')};};
   const store=d=>{if(d.lead&&!d.t.includes(d.lead))d.t.push(d.lead);S.jobs=S.jobs||[];const i=S.jobs.findIndex(x=>x.id===d.id);if(i>=0)S.jobs[i]=d;else S.jobs.push(d);};
   $('#jnewBtn').onclick=()=>{const v=$('#jnew').value.trim();if(!v)return;S.staff=S.staff||[];let t=S.staff.find(x=>nm(x.name)===nm(v));if(!t){t={id:rid(),name:v,phone:''};S.staff.push(t);}
     persist({meta:true});const d=collect();if(!d.t.includes(t.id))d.t.push(t.id);jobForm(id,d);toast(v+' added');};
@@ -1832,8 +1859,19 @@ function jobsText(){const D=dutyPlan(S,seatPlan(S,R)),J=jobPlan(S,D);let t=`*${S
     if(T.lead)t+=`👤 In-charge: ${T.lead}\n`;t+=T.others.length?`👥 ${T.others.join(', ')}\n`:(T.lead?'':'👥 (not assigned yet)\n');if(j.note)t+=`📝 ${j.note}\n`;});
   return t+`\nKindly do your duty sincerely. — Exam In-charge`;}
 const jobActions={
+  jobauto:()=>{const plan=seatPlan(S,R),D=dutyPlan(S,plan);if(!D.staff.length){toast('Add teachers first — Invigilation tab');return;}if(!(S.jobs||[]).length){toast('Add duties first — tap Add usual duties');return;}
+    const free=S.jobs.filter(j=>!j.fix),need=free.reduce((a,j)=>a+jobNeed(j),0),have=free.reduce((a,j)=>a+(j.t||[]).filter(id=>D.name[id]).length,0),fixed=S.jobs.length-free.length;
+    modal(`<h3>⚡ Auto-assign teachers</h3><p class="muted" style="margin-top:-4px">${free.length} dut${free.length===1?'y':'ies'} need <b>${need}</b> places · <b>${D.staff.length}</b> teachers${fixed?` · ${fixed} 🔒 kept as you chose`:''}</p>
+     <ul class="muted" style="margin:8px 0 0 18px;font-size:13.5px;line-height:1.6"><li>Teachers with the <b>fewest duties</b> (invigilation counted too) are chosen first.</li><li>Nobody gets two duties at the <b>same date and time</b>.</li><li>Enough teachers are left for <b>invigilation</b> on the test day.</li><li>The first teacher of each duty becomes <b>In-charge</b>.</li></ul>
+     <div style="display:grid;gap:10px;margin:14px 0"><label class="bkopt"><input type="radio" name="jam" value="fill" checked><span><b>Fill only the empty places</b><br><span class="muted">Keeps every teacher already chosen (${have} place${have===1?'':'s'}).</span></span></label>
+      <label class="bkopt"><input type="radio" name="jam" value="all"><span><b>Start again for all duties</b><br><span class="muted">Clears and shares out every duty again, except 🔒 kept duties.</span></span></label></div>
+     <p class="muted" style="font-size:13px">Change how many teachers a duty needs with <b>Edit → Teachers needed</b>. You can still change anyone by hand afterwards.</p>
+     <div class="row" style="justify-content:flex-end"><button class="btn" data-x="close">Cancel</button><button class="btn pri" id="jaGo">Assign teachers</button></div>`);
+    $('#jaGo').onclick=()=>{const mode=(document.querySelector('input[name=jam]:checked')||{}).value||'fill';const r=jobAuto(S,seatPlan(S,R),mode);if(r.err){toast(r.err);return;}
+      snap('Before auto-assign duties');S.jobs=r.jobs;persist({meta:true});closeModal();route();
+      toast(r.filled+' place'+(r.filled===1?'':'s')+' filled'+(r.short?' · '+r.short+' still empty — not enough free teachers':''));};},
   jobadd:()=>jobForm(null),
-  jobcommon:()=>{S.jobs=S.jobs||[];const have=new Set(S.jobs.map(j=>nm(j.name)));let n=0;JOB_COMMON.forEach((x,i)=>{if(!have.has(nm(x))){S.jobs.push({id:rid()+i,name:x,cls:'',date:'',time:'',place:'',note:'',t:[],lead:'',noInv:false});n++;}});persist({meta:true});route();toast(n?n+' duties added — remove any you don\'t need':'All usual duties are already in the list');},
+  jobcommon:()=>{S.jobs=S.jobs||[];const have=new Set(S.jobs.map(j=>nm(j.name)));let n=0;JOB_COMMON.forEach((x,i)=>{if(!have.has(nm(x))){S.jobs.push({id:rid()+i,name:x,cls:'',date:'',time:'',place:'',note:'',t:[],lead:'',noInv:false,need:0,fix:false});n++;}});persist({meta:true});route();toast(n?n+' duties added — remove any you don\'t need':'All usual duties are already in the list');},
   jobpdf:()=>{const D=dutyPlan(S,seatPlan(S,R));pdfOut(jobsPDF(S,D,jobPlan(S,D)),'Exam_Duty_Chart.pdf');},
   jobxls:()=>{const D=dutyPlan(S,seatPlan(S,R));xlsOut(jobsSheets(S,D,jobPlan(S,D)),'Exam_Duties_'+String(S.test.session).replace(/[^0-9A-Za-z-]/g,'')+'.xlsx');},
   jobwa:()=>{const t=jobsText();textModal('Exam duties — WhatsApp',t,waLink(t));}
