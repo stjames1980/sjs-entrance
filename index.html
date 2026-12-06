@@ -484,7 +484,7 @@ function sampleState(){
       var k={id:uid()+i,form:'F'+(form++),roll:nextRoll(S,c.code),cls:c.code,name:name,gender:g,dob:dob,father:pick(fathers)+' '+sur,mother:pick(mothers)+' '+sur,phone:'9'+Math.floor(100000000+rnd()*899999999),address:pick(vill),category:pick(cats),prev:c.code==='NUR'?'':pick(['Holy Cross School','Govt. Primary School','Gongrai H.S. School','Bethel English School','St. James H.S. School']),stream:c.code==='XI'?pick(['Science','Science','Arts','Commerce']):'',absent:rnd()<0.06,marks:[null,null,null,null,null]};
       var ability=0.3+rnd()*0.68;
       if(!k.absent){c.subjects.forEach(function(s,j){if(s.n&&s.m>0){var v=Math.round(s.m*Math.min(1,Math.max(0,ability+(rnd()-0.5)*0.25))*2)/2;k.marks[j]=v;}});}
-      if(rnd()<0.22){k.hostel=true;if(rnd()<0.05)k.hab=true;else if(rnd()<0.93){var hb=0.45+rnd()*0.5;k.hm=[0,1,2,3,4].map(function(){return Math.round(10*Math.min(1,Math.max(0,hb+(rnd()-0.5)*0.3))*2)/2;});}}
+      if(rnd()<0.22&&['VI','VII','VIII','IX'].indexOf(c.code)>=0){k.hostel=true;if(rnd()<0.05)k.hab=true;else if(rnd()<0.93){var hb=0.45+rnd()*0.5;k.hm=[0,1,2,3,4].map(function(){return Math.round(10*Math.min(1,Math.max(0,hb+(rnd()-0.5)*0.3))*2)/2;});}}
       S.cands.push(k);
     }
   });
@@ -1094,16 +1094,17 @@ function hGroupOf(code){for(var i=0;i<2;i++)if(HOSTEL_GROUPS[i][2].indexOf(code)
 function hGroupName(g){for(var i=0;i<3;i++)if(HOSTEL_GROUPS[i][0]===g)return HOSTEL_GROUPS[i][1];return g;}
 function hostelCfg(S){
   var h=S.hostel||{},o={date:h.date||'',time:h.time||'',venue:h.venue||'',panel:h.panel||'',warden:h.warden||'',resultDate:h.resultDate||'',note:h.note!=null?String(h.note):'Selected candidates must complete hostel admission formalities at the school office. Bring the hostel admission form, two passport-size photographs, bedding and personal items as per the hostel list.',
-    pass:isFinite(+h.pass)&&h.pass!==''&&h.pass!=null?Math.max(0,Math.min(100,+h.pass)):50,boys:Math.max(0,parseInt(h.boys,10)||0),girls:Math.max(0,parseInt(h.girls,10)||0),needEnt:h.needEnt!==false,showNS:!!h.showNS,pub:h.pub||null,groups:{}};
+    classes:(Array.isArray(h.classes)?h.classes:['VI','VII','VIII','IX']).filter(function(x){return S.classes.some(function(c){return c.code===x;});}),pass:isFinite(+h.pass)&&h.pass!==''&&h.pass!=null?Math.max(0,Math.min(100,+h.pass)):50,boys:Math.max(0,parseInt(h.boys,10)||0),girls:Math.max(0,parseInt(h.girls,10)||0),needEnt:h.needEnt!==false,showNS:!!h.showNS,pub:h.pub||null,groups:{}};
   HOSTEL_GROUPS.forEach(function(G){var g=G[0],c=(h.groups&&Array.isArray(h.groups[g])&&h.groups[g].length)?h.groups[g]:HOSTEL_DEF[g].map(function(x){return {n:x[0],m:x[1]};});
     o.groups[g]=c.map(function(x){return Array.isArray(x)?{n:x[0],m:x[1]}:{n:String(x.n||''),m:Math.max(0,+x.m||0)};}).filter(function(x){return x.n&&x.m>0;}).slice(0,8);});
   return o;
 }
+function hClsTxt(S,cfg){var n=cfg.classes.map(function(x){for(var i=0;i<S.classes.length;i++)if(S.classes[i].code===x)return S.classes[i].name;return x;});if(!n.length)return 'no class';var idx=cfg.classes.map(function(x){return S.classes.findIndex(function(c){return c.code===x;});});var run=idx.every(function(v,i){return !i||v===idx[i-1]+1;});return run&&n.length>2?n[0]+' – '+n[n.length-1].replace(/^Class /,''):n.join(', ');}
 function hGender(k){return k.gender==='Female'?'Female':k.gender==='Male'?'Male':'Other';}
 var HST={SEL:'SELECTED',NS:'NOT SELECTED',AB:'ABSENT',PEN:'PENDING'};
 function hostelCompute(S,R){
   var cfg=hostelCfg(S),list=[],by={};
-  R.all.forEach(function(r){var k=r.k;if(!k.hostel)return;var g=hGroupOf(k.cls),crit=cfg.groups[g],max=0,tot=0,filled=crit.length>0,hm=k.hm||[];
+  R.all.forEach(function(r){var k=r.k;if(!k.hostel||cfg.classes.indexOf(k.cls)<0)return;var g=hGroupOf(k.cls),crit=cfg.groups[g],max=0,tot=0,filled=crit.length>0,hm=k.hm||[];
     crit.forEach(function(c,i){max+=c.m;var v=hm[i];if(v===''||v==null||isNaN(+v))filled=false;else tot+=+v;});
     var x={r:r,k:k,g:g,crit:crit,max:max,tot:filled?Math.round(tot*100)/100:null,pct:filled&&max?tot*100/max:null,absent:!!k.hab,dec:k.hdec||'',st:'',why:'',hr:null};
     list.push(x);by[k.id]=x;});
@@ -1245,7 +1246,7 @@ function papersPDF(S,R,plan,P,p){
   return p;
 }
 
-if(typeof module!=='undefined'&&typeof window==='undefined')module.exports={seatPlan:seatPlan,dutyPlan:dutyPlan,paperPlan:paperPlan,seatChartPDF:seatChartPDF,attendancePDF:attendancePDF,dutyPDF:dutyPDF,papersPDF:papersPDF,jobsPDF:jobsPDF,jobPlan:jobPlan,jobsSheets:jobsSheets,hostelCompute:hostelCompute,hostelCfg:hostelCfg,ageCfg:ageCfg,ageAt:ageAt,schedOf:schedOf,setPhotos:function(o){PHOTOS=o;},isPub:isPub,defaultState:defaultState,normalize:normalize,sampleState:sampleState,compute:compute,noticePDF:noticePDF,resultPDF:resultPDF,scoreCardPDF:scoreCardPDF,admitPDF:admitPDF,awardPDF:awardPDF,summaryPDF:summaryPDF,pdfFooter:pdfFooter,PDF:PDF,makeXlsx:makeXlsx,classResultSheet:classResultSheet,meritSheet:meritSheet,summarySheet:summarySheet,candidatesSheet:candidatesSheet,STATUS:STATUS};
+if(typeof module!=='undefined'&&typeof window==='undefined')module.exports={seatPlan:seatPlan,dutyPlan:dutyPlan,paperPlan:paperPlan,seatChartPDF:seatChartPDF,attendancePDF:attendancePDF,dutyPDF:dutyPDF,papersPDF:papersPDF,jobsPDF:jobsPDF,jobPlan:jobPlan,jobsSheets:jobsSheets,hostelCompute:hostelCompute,hostelCfg:hostelCfg,ageCfg:ageCfg,ageAt:ageAt,hClsTxt:hClsTxt,schedOf:schedOf,setPhotos:function(o){PHOTOS=o;},isPub:isPub,defaultState:defaultState,normalize:normalize,sampleState:sampleState,compute:compute,noticePDF:noticePDF,resultPDF:resultPDF,scoreCardPDF:scoreCardPDF,admitPDF:admitPDF,awardPDF:awardPDF,summaryPDF:summaryPDF,pdfFooter:pdfFooter,PDF:PDF,makeXlsx:makeXlsx,classResultSheet:classResultSheet,meritSheet:meritSheet,summarySheet:summarySheet,candidatesSheet:candidatesSheet,STATUS:STATUS};
 
 LOGO_JPG=atob(LOGO_B64);
 </script>
@@ -1486,7 +1487,7 @@ function candForm(id){
    <label>Category<select name="category">${['General','ST','SC','OBC','Other'].map(g=>`<option${g===k.category?' selected':''}>${g}</option>`).join('')}</select></label>
    ${f('address','Address / Village',k.address)}${f('prev','Previous school',k.prev)}
    <div class="wide" style="grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><img id="phPrev" alt="" src="${esc(id&&PHOTOS[id]||'')}" style="width:64px;height:80px;object-fit:cover;border-radius:8px;background:var(--greyS);${id&&PHOTOS[id]?'':'display:none'}"><label style="display:grid;gap:4px;font-size:13px;color:var(--mute)">Photo (optional, prints on admit card and score card)<input type="file" id="phIn" accept="image/*"></label><button type="button" class="btn sm red" id="phDel">Remove photo</button></div>
-   <label class="row wide" style="grid-column:1/-1"><input type="checkbox" name="hostel" ${k.hostel?'checked':''}><span><b>Applied for hostel</b> — will be called for the hostel interview</span></label>
+   <label class="row wide" style="grid-column:1/-1"><input type="checkbox" name="hostel" ${k.hostel?'checked':''}><span><b>Applied for hostel</b> — will be called for the hostel interview <span class="muted">(hostel: ${esc(hClsTxt(S,hostelCfg(S)))} only)</span></span></label>
    <label>Stream (Class XI)<select name="stream">${['','Science','Arts','Commerce'].map(g=>`<option${g===k.stream?' selected':''}>${g}</option>`).join('')}</select></label>
    <p id="cfErr" class="wide" style="grid-column:1/-1;color:var(--red);margin:0;min-height:1.2em"></p><div class="row wide" style="grid-column:1/-1;justify-content:flex-end"><button type="button" class="btn" data-x="close">Cancel</button><button class="btn pri" type="submit">Save candidate</button></div></form>`);
   let PH_NEW;
@@ -1496,7 +1497,7 @@ function candForm(id){
   showAge();$('#cform').dob.addEventListener('input',showAge);$('#cform').cls.addEventListener('change',showAge);
   $('#phIn').onchange=e=>{const f=e.target.files[0];if(f)readPhoto(f,d=>{PH_NEW=d;const im=$('#phPrev');im.src=d;im.style.display='';});};
   $('#phDel').onclick=()=>{PH_NEW=null;const im=$('#phPrev');im.removeAttribute('src');im.style.display='none';};
-  $('#cform').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target).entries());d.name=d.name.trim();d.hostel=!!d.hostel;if(!d.name){toast('Enter the candidate name');return;}
+  $('#cform').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target).entries());d.name=d.name.trim();d.hostel=!!d.hostel&&hostelCfg(S).classes.includes(d.cls);if(!d.name){toast('Enter the candidate name');return;}
     const roll=d.roll.trim();
     if(roll&&S.cands.some(x=>x.roll===roll&&x.id!==id)){toast('Roll No. '+roll+' is already used');return;}
     const dup=dupOf(d,id),cf=e.target;if(dup&&cf.dataset.force!=='1'){cf.dataset.force='1';$('#cfErr').textContent='Possible duplicate: '+dup.name+' ('+dup.roll+', '+clsName(dup.cls)+') has the same name and '+(d.father&&nm(dup.father)===nm(d.father)?"father's name":'date of birth')+'. Tap Save again to save anyway.';return;}
@@ -2063,7 +2064,7 @@ function vHostel(){
   const tabs=[['marks','Interview marks'],['apps','Hostel applicants ('+T.applied+')'],['set','Settings & interview format']];
   let body='';
   if(tab==='marks')body=hostelMarks(H,ed&&!lock);else if(tab==='apps')body=hostelApps(H,ed&&!lock);else body=hostelSetup(H,ed&&!lock);
-  return `<div class="lede"><div><h2>Hostel interview</h2><p>Candidates who want hostel admission are interviewed. Enter marks for each point; <b>Selected / Not selected</b> is worked out from the qualifying % (${cfg.pass}%)${cfg.boys||cfg.girls?' and hostel seats':''}${cfg.needEnt?' and the entrance result':''}. You can change any decision.</p></div>
+  return `<div class="lede"><div><h2>Hostel interview</h2><p>Hostel is for <b>${esc(hClsTxt(S,cfg))}</b>. Candidates of these classes who want hostel admission are interviewed. Enter marks for each point; <b>Selected / Not selected</b> is worked out from the qualifying % (${cfg.pass}%)${cfg.boys||cfg.girls?' and hostel seats':''}${cfg.needEnt?' and the entrance result':''}. You can change any decision.</p></div>
     <div class="row">${lock?`<span class="pill p-sel">Published ${esc(new Date(cfg.pub.at).toLocaleDateString())}</span>${ed?'<button class="btn" data-a="hunpub">Unpublish</button>':''}`:(ed?'<button class="btn pri" data-a="hpub">Publish hostel result</button>':'<span class="pill p-pen">Draft</span>')}</div></div>
   <div class="kpis">
     <div class="kpi"><b>${T.applied}</b><span>Applied for hostel</span></div>
@@ -2082,7 +2083,7 @@ function vHostel(){
   ${body}`;
 }
 function hClsSel(H,all){const cnt={};H.list.forEach(x=>cnt[x.k.cls]=(cnt[x.k.cls]||0)+1);const v=ui.hcls||'';
-  return `<label style="max-width:260px">Class<select data-hcls>${all?`<option value="">All classes (${H.list.length})</option>`:''}${S.classes.map(c=>`<option value="${c.code}"${c.code===v?' selected':''}>${esc(c.name)}${cnt[c.code]?' ('+cnt[c.code]+')':''}</option>`).join('')}</select></label>`;}
+  return `<label style="max-width:260px">Class<select data-hcls>${all?`<option value="">All hostel classes (${H.list.length})</option>`:''}${S.classes.filter(c=>H.cfg.classes.includes(c.code)).map(c=>`<option value="${c.code}"${c.code===v?' selected':''}>${esc(c.name)}${cnt[c.code]?' ('+cnt[c.code]+')':''}</option>`).join('')}</select></label>`;}
 function hostelMarks(H,ed){
   const cfg=H.cfg,cls=ui.hcls||'',L=H.list.filter(x=>!cls||x.k.cls===cls);
   if(!H.list.length)return `<div class="card"><h3>No hostel applicants yet</h3><p class="muted">Tick <b>Applied for hostel</b> for each candidate in <b>Hostel applicants</b>, or in the candidate's form. Or use <b>⬇ Hostel Excel template</b> above: write Yes for hostel children and upload it back.</p><button class="btn pri" data-ex="h_apps">Mark hostel applicants</button></div>`;
@@ -2100,17 +2101,20 @@ function hostelMarks(H,ed){
     </tbody></table></div></div>`;}).join('')}`;
 }
 function hostelApps(H,ed){
-  const code=ui.hcls||S.classes[0].code,q=(ui.hq||'').toLowerCase().trim();
+  const HC=hostelCfg(S).classes;if(!HC.length)return '<div class="card"><p class="muted">No class has hostel. Choose the classes in <b>Settings &amp; interview format</b>.</p></div>';
+  const code=HC.includes(ui.hcls)?ui.hcls:HC[0],q=(ui.hq||'').toLowerCase().trim();
   const list=S.cands.filter(k=>k.cls===code&&(!q||(k.name+' '+k.roll+' '+(k.father||'')).toLowerCase().includes(q)));
   const n=S.cands.filter(k=>k.cls===code&&k.hostel).length;
-  return `<div class="card"><div class="row" style="align-items:flex-end;justify-content:space-between">${(()=>{const v=ui.hcls;ui.hcls=code;const h=hClsSel(H,false);ui.hcls=v||code;return h;})()}<label style="flex:1;min-width:180px;max-width:320px">Search<input id="hq" value="${esc(ui.hq||'')}" placeholder="Name, roll or father"></label>
+  return `<div class="card"><div class="row" style="align-items:flex-end;justify-content:space-between"><label style="max-width:260px">Class<select data-hcls>${HC.map(c=>`<option value="${c}"${c===code?' selected':''}>${esc(clsName(c))} (${S.cands.filter(k=>k.cls===c&&k.hostel).length})</option>`).join('')}</select></label><label style="flex:1;min-width:180px;max-width:320px">Search<input id="hq" value="${esc(ui.hq||'')}" placeholder="Name, roll or father"></label>
     ${ed?`<div class="row"><button class="btn sm" data-a="hallon">Tick all shown</button><button class="btn sm" data-a="halloff">Untick all shown</button></div>`:''}</div>
     <p class="muted" style="margin:10px 0">${n} of ${S.cands.filter(k=>k.cls===code).length} candidates in ${esc(clsName(code))} applied for hostel. Tick the ones who want hostel admission.</p>
     ${list.length?`<div class="scroll"><table><thead><tr><th>Hostel</th><th>Roll No.</th><th>Name</th><th>Gender</th><th>Father</th><th>Entrance</th></tr></thead><tbody>${list.map(k=>{const r=R.all.find(x=>x.k.id===k.id);return `<tr><td class="n"><input type="checkbox" data-hos="${esc(k.id)}" ${k.hostel?'checked':''} aria-label="Hostel"${ed?'':' disabled'}></td><td><b>${esc(k.roll)}</b></td><td>${esc(k.name)}</td><td>${esc(k.gender||'-')}</td><td>${esc(k.father||'')}</td><td>${r?pill(r):''}</td></tr>`;}).join('')}</tbody></table></div>`:'<p class="muted">No candidates in this class.</p>'}</div>`;
 }
 function hostelSetup(H,ed){
   const cfg=H.cfg,D=ed?'':' disabled',f=(k,l,v,t,ph)=>`<label>${l}<input data-hset="${k}" type="${t||'text'}" value="${esc(v==null?'':String(v))}"${ph?` placeholder="${esc(ph)}"`:''}${D}></label>`;
-  return `<div class="card"><h3>Interview details</h3><div class="form">
+  return `<div class="card"><h3>Classes with hostel</h3><p class="muted" style="margin-top:-6px">Only these classes can apply for hostel. A “Yes” for any other class (from the Google Form or Excel) is not counted.</p>
+    <div class="row" style="gap:8px">${S.classes.map(c=>`<label class="bkopt" style="padding:8px 12px;min-width:0"><input type="checkbox" data-hcl="${c.code}" ${cfg.classes.includes(c.code)?'checked':''}${D}><span>${esc(c.name)}</span></label>`).join('')}</div></div>
+  <div class="card"><h3>Interview details</h3><div class="form">
     ${f('date','Interview date',cfg.date,'date')}${f('time','Time',cfg.time,'text','e.g. 10:00 AM onwards')}${f('venue','Venue',cfg.venue,'text','e.g. Hostel office')}${f('resultDate','Result date',cfg.resultDate,'date')}
     <label class="wide">Interview panel (names)<input data-hset="panel" value="${esc(cfg.panel)}" placeholder="e.g. Sir Lalramenga, Pi Lalrinpuii"${D}></label>${f('warden','Hostel Warden name',cfg.warden)}</div></div>
   <div class="card"><h3>Selection rules</h3><div class="form">
@@ -2121,7 +2125,7 @@ function hostelSetup(H,ed){
     <p class="muted" style="font-size:13px">How it works: absent → ABSENT; marks not entered → PENDING; below qualifying % → NOT SELECTED; ${cfg.needEnt?'not selected in entrance → NOT SELECTED; ':''}the rest are SELECTED in order of interview marks until the boys' / girls' seats are full. Your Select / Not select decision always wins.</p></div>
   <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Interview format (points to observe)</h3>${ed?'<button class="btn sm" data-a="hcrreset">Reset to the suggested format</button>':''}</div>
     <p class="muted" style="font-size:13px">Each class group has its own points. Change the wording or marks, add up to 8 points, or clear a name to remove it. These print on the interview forms and file copy.</p>
-    <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${HOSTEL_GROUPS.map(G=>{const c=cfg.groups[G[0]];const rows=c.concat(c.length<8?[{n:'',m:''}]:[]);return `<div class="bkbox"><b>${esc(G[1])} <span class="muted" style="font-weight:500;font-size:13px">· total ${c.reduce((a,x)=>a+x.m,0)}</span></b>
+    <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${HOSTEL_GROUPS.filter(G=>cfg.classes.some(x=>hGroupOf(x)===G[0])).map(G=>{const c=cfg.groups[G[0]];const rows=c.concat(c.length<8?[{n:'',m:''}]:[]);return `<div class="bkbox"><b>${esc(G[1])} <span class="muted" style="font-weight:500;font-size:13px">· total ${c.reduce((a,x)=>a+x.m,0)}</span></b>
       ${rows.map((x,i)=>`<div class="row" style="flex-wrap:nowrap;gap:6px"><span class="muted" style="width:24px;flex:none">C${i+1}</span><input data-hcr="${G[0]}.${i}.n" value="${esc(x.n)}" placeholder="${i>=c.length?'Add a point…':''}" style="flex:1"${D}><input data-hcr="${G[0]}.${i}.m" value="${esc(String(x.m))}" inputmode="numeric" style="width:58px" aria-label="Max marks"${D}></div>`).join('')}</div>`;}).join('')}</div>
     <div class="row" style="margin-top:12px"><button class="btn" data-a="hblank">Print blank interview forms</button></div></div>`;
 }
@@ -2136,13 +2140,13 @@ const hostelActions={
   hnotice:()=>{const H=hostelCompute(S,R);pdfOut(hostelNoticePDF(S,R,H),'Hostel_Interview_Result_Notice.pdf');},
   hfile:()=>{const H=hostelCompute(S,R);pdfOut(hostelFilePDF(S,R,H),'Hostel_Interview_Result_File_Copy.pdf');},
   hforms:()=>{const H=hostelCompute(S,R),L=H.list.filter(x=>!ui.hcls||x.k.cls===ui.hcls);if(!L.length){toast('No hostel applicants'+(ui.hcls?' in this class':''));return;}pdfOut(hostelFormPDF(S,R,H,L.map(x=>({x}))),'Hostel_Interview_Forms'+(ui.hcls?'_'+ui.hcls:'')+'.pdf');},
-  hblank:()=>{const H=hostelCompute(S,R),n=3;const items=[];HOSTEL_GROUPS.forEach(G=>{for(let i=0;i<n;i++)items.push({g:G[0]});});pdfOut(hostelFormPDF(S,R,H,items),'Hostel_Interview_Forms_Blank.pdf');toast('3 blank forms for each class group');},
+  hblank:()=>{const H=hostelCompute(S,R),n=3;const items=[];HOSTEL_GROUPS.filter(G=>H.cfg.classes.some(x=>hGroupOf(x)===G[0])).forEach(G=>{for(let i=0;i<n;i++)items.push({g:G[0]});});if(!items.length){toast('Choose the hostel classes first');return;}pdfOut(hostelFormPDF(S,R,H,items),'Hostel_Interview_Forms_Blank.pdf');toast('3 blank forms for each hostel class group');},
   hxls:()=>{const H=hostelCompute(S,R);xlsOut(hostelSheets(S,R,H),'Hostel_Interview_Result_'+String(S.test.session).replace(/[^0-9A-Za-z-]/g,'')+'.xlsx');},
   hwa:()=>{const t=hostelText();textModal('Hostel result — WhatsApp',t,waLink(t));},
   hcrreset:()=>{if(!canEdit()||hostelCfg(S).pub){toast('Locked');return;}ask('Reset all interview points to the suggested format?',()=>{const h=Object.assign({},S.hostel);delete h.groups;S.hostel=h;persist({meta:true});route();},'Reset');},
   hallon:()=>hostelBulk(true),halloff:()=>hostelBulk(false)
 };
-function hostelBulk(on){if(!canEdit())return;const code=ui.hcls||S.classes[0].code,q=(ui.hq||'').toLowerCase().trim();const ch=S.cands.filter(k=>k.cls===code&&(!q||(k.name+' '+k.roll+' '+(k.father||'')).toLowerCase().includes(q))&&!!k.hostel!==on);ch.forEach(k=>k.hostel=on);if(ch.length)persist({cands:ch});route();toast(ch.length+' updated');}
+function hostelBulk(on){if(!canEdit())return;const HC=hostelCfg(S).classes,code=HC.includes(ui.hcls)?ui.hcls:HC[0],q=(ui.hq||'').toLowerCase().trim();const ch=S.cands.filter(k=>k.cls===code&&(!q||(k.name+' '+k.roll+' '+(k.father||'')).toLowerCase().includes(q))&&!!k.hostel!==on);ch.forEach(k=>k.hostel=on);if(ch.length)persist({cands:ch});route();toast(ch.length+' updated');}
 function hostelRefresh(){const H=hostelCompute(S,R);document.querySelectorAll('tr[data-hid]').forEach(tr=>{const x=H.by[tr.dataset.hid];if(!x)return;
   tr.querySelector('[data-htot]').innerHTML='<b>'+(x.absent?'AB':x.tot==null?'–':x.tot)+'</b>';tr.querySelector('[data-hpct]').textContent=x.pct==null?'–':fix2(x.pct);
   tr.querySelector('[data-hst]').innerHTML=hpill(x.st)+(x.why?`<div class="muted" style="font-size:11.5px">${esc(x.why)}</div>`:'');});}
@@ -2163,6 +2167,7 @@ document.addEventListener('input',e=>{const t=e.target;if(!t.dataset)return;
 });
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset)return;
   if(t.dataset.hcls!==undefined){ui.hcls=t.value;route();return;}
+  if(t.dataset.hcl!==undefined){const cur=hostelCfg(S).classes.slice(),c=t.dataset.hcl;const nx=t.checked?S.classes.map(x=>x.code).filter(x=>x===c||cur.includes(x)):cur.filter(x=>x!==c);if(!hostelEdit('classes',nx)){t.checked=!t.checked;return;}persist({meta:true});route();toast('Hostel classes: '+hClsTxt(S,hostelCfg(S)));return;}
   if(t.dataset.hcr!==undefined){setTimeout(route,600);return;}
   if(t.dataset.hchk!==undefined){if(!hostelEdit(t.dataset.hchk,t.checked)){t.checked=!t.checked;return;}persist({meta:true});route();return;}
   if(t.dataset.hos!==undefined){if(!canEdit()){t.checked=!t.checked;return;}const k=S.cands.find(x=>x.id===t.dataset.hos);if(!k)return;k.hostel=t.checked;persist({cands:[k]});toast(t.checked?k.name+' — hostel applicant':'Removed from hostel list');return;}
@@ -2176,7 +2181,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-ex^="h_"]'
 const colL=n=>{let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26);}return s;};
 function hostelTemplate(){
   const cfg=hostelCfg(S),sheets=[];
-  HOSTEL_GROUPS.forEach(G=>{const crit=cfg.groups[G[0]];const L=R.all.filter(r=>hGroupOf(r.k.cls)===G[0]).sort((a,b)=>(R.order.indexOf(a.k.cls)-R.order.indexOf(b.k.cls))||String(a.k.roll).localeCompare(String(b.k.roll),undefined,{numeric:true}));
+  HOSTEL_GROUPS.forEach(G=>{const crit=cfg.groups[G[0]];const L=R.all.filter(r=>hGroupOf(r.k.cls)===G[0]&&cfg.classes.includes(r.k.cls)).sort((a,b)=>(R.order.indexOf(a.k.cls)-R.order.indexOf(b.k.cls))||String(a.k.roll).localeCompare(String(b.k.roll),undefined,{numeric:true}));
     if(!L.length)return;
     const header=['Roll No. *','Name','Class','Gender','Hostel (Yes / No)'].concat(crit.map((c,i)=>`C${i+1} ${c.n} (out of ${c.m})`)).concat(['Absent (Yes)','Decision (Auto / Select / Not select)','Note']);
     const nC=crit.length,hCol=4,aCol=5+nC,dCol=6+nC;
@@ -2211,6 +2216,7 @@ async function hostelUpload(file){
       if(hr<0||(m.hostel==null&&!Object.keys(m.crit).length))return;found++;
       sh.rows.slice(hr+1).forEach((row,i)=>{const line=hr+i+2,roll=clean(row[m.roll]);if(!roll)return;
         const k=byRoll.get(roll.toUpperCase());if(!k){bad.push({sheet:sh.name,line,roll,prob:'Roll No. not found'});return;}
+        if(!cfg.classes.includes(k.cls)){if(m.hostel!=null&&/^(y|yes|true|1)/i.test(clean(row[m.hostel])))bad.push({sheet:sh.name,line,roll,prob:'No hostel for '+clsName(k.cls)+' (hostel: '+hClsTxt(S,cfg)+')'});return;}
         const crit=cfg.groups[hGroupOf(k.cls)],ch={k,line,sheet:sh.name},probs=[];
         if(m.hostel!=null){const v=clean(row[m.hostel]);if(v)ch.hostel=/^(y|yes|true|1)/i.test(v);}
         const hm=Array.isArray(k.hm)?k.hm.slice():[];let mk=0;
@@ -2460,7 +2466,7 @@ function impRows(){const seen={};return IMP.recs.map(r=>{const cls=IMP.hasCls?r.
   if(/^example/i.test(r.name))prob='Example row (skipped)';else if(!r.name)prob="No candidate's name";else if(!cls)prob='Unknown class "'+r.clsRaw+'"';
   let d=prob?null:dupOf({name:r.name,father:r.father,dob:r.dob},null);
   if(!prob&&!d){const k1=nm(r.name)+'|'+nm(r.father),k2=nm(r.name)+'|'+r.dob;d=(nm(r.father)&&seen[k1])||(r.dob&&seen[k2])||null;seen[k1]=seen[k1]||{roll:'row '+r.line};if(r.dob)seen[k2]=seen[k2]||{roll:'row '+r.line};}
-  return Object.assign({},r,{cls,prob,dup:d});});}
+  return Object.assign({},r,{cls,prob,dup:d,hostel:!!r.hostel&&hostelCfg(S).classes.includes(cls),hostelNo:!!r.hostel&&!hostelCfg(S).classes.includes(cls)});});}
 function showImport(){
   snap('Before Excel upload');
   const rows=impRows(),ok=rows.filter(r=>!r.prob),dups=ok.filter(r=>r.dup),add=ok.filter(r=>!(IMP.skipDup&&r.dup)),bad=rows.filter(r=>r.prob);
@@ -2470,6 +2476,7 @@ function showImport(){
    ${IMP.hasCls?'':`<div class="tools"><label>This file has no Class column. Add all to class<select id="impCls">${S.classes.map(c=>`<option value="${c.code}"${c.code===IMP.def?' selected':''}>${esc(c.name)}</option>`).join('')}</select></label></div>`}
    <div class="kpis" style="margin:10px 0"><div class="kpi g"><b>${add.length}</b><span>Will be added</span></div><div class="kpi a"><b>${dups.length}</b><span>Already registered / repeated</span></div><div class="kpi r"><b>${bad.length}</b><span>Need fixing / skipped</span></div></div>
    ${dups.length?`<label class="row" style="margin-bottom:8px;flex-wrap:nowrap;align-items:flex-start;color:var(--ink)"><input type="checkbox" class="chk" id="impSkip" ${IMP.skipDup?'checked':''}> <span>Skip children already registered or repeated in the file (same name and father's name or date of birth)</span></label>`:''}
+   ${(()=>{const n=rows.filter(r=>r.hostelNo&&!r.prob).length;return n?`<p class="muted" style="margin:6px 0">${n} “Yes” for hostel ignored — hostel is only for ${esc(hClsTxt(S,hostelCfg(S)))}.</p>`:'';})()}
    ${hUp.length?`<div class="banner" style="margin:8px 0;background:var(--greenS);color:var(--green)"><span><b>${hUp.length}</b> already-registered child(ren) have <b>Hostel: Yes</b> in this file — they will be ticked as hostel applicants.</span></div>`:''}
    ${Object.keys(per).length?`<p style="margin:6px 0"><b>By class:</b> ${R.order.filter(c=>per[c]).map(c=>esc(clsName(c))+' '+per[c]).join(' · ')}</p>`:''}
    ${bad.length?`<details style="margin:8px 0"><summary><b>${bad.length} row(s) not added</b> — tap to see</summary><div class="scroll"><table><tbody>${bad.slice(0,60).map(r=>`<tr><td>Row ${r.line}</td><td>${esc(r.name||'—')}</td><td style="color:var(--red)">${esc(r.prob)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
